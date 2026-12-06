@@ -49,7 +49,7 @@ struct MarkDoneSheet: View {
                     .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
                 Text(marked ? "One thing could not be done in the tools."
-                            : "It leaves the rail and the list, and stays readable under Done.")
+                            : "It moves to Done. You can reopen it.")
                     .font(.system(size: 14)).foregroundStyle(Soot.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -63,11 +63,15 @@ struct MarkDoneSheet: View {
                         .frame(height: 56)
                         .accessibilityLabel("Reading the project's state in Linear")
                 }
-                if !marked {
-                    Text(project.slack == nil ? "Nothing else changes in your tools."
-                                              : "The Slack channel is not archived. Nothing else changes.")
-                        .font(.system(size: 12)).foregroundStyle(Soot.muted)
-                        .padding(.top, steps?.isEmpty == false || steps == nil ? 8 : 0)
+                // The one thing people fear for: the channel. Its logo, its name, two words.
+                if !marked, let channel = project.slack {
+                    HStack(spacing: 8) {
+                        BrandLogo(service: .slack, size: 14).accessibilityHidden(true)
+                        Text("#\(channel.name) stays open").font(.system(size: 13)).foregroundStyle(Soot.muted).lineLimit(1)
+                    }
+                    .padding(.top, steps?.isEmpty == false || steps == nil ? 8 : 0)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("The Slack channel \(channel.name) is not archived")
                 }
             }
         } footer: {
@@ -202,7 +206,7 @@ struct ReopenSheet: View {
                     .font(.system(size: 22, weight: .semibold)).tracking(-0.4).foregroundStyle(Soot.ink)
                     .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
-                Text("It goes back to the rail and the list, and is read again.")
+                Text("It goes back to your projects.")
                     .font(.system(size: 14)).foregroundStyle(Soot.muted)
             }
         } content: {
