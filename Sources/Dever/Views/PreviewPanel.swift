@@ -83,11 +83,11 @@ struct PreviewPanel: View {
             // Snapshots: DEVER_SNAPSHOT_PREVIEW_OPTIONS=1 shows the deploy options open.
             if ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_PREVIEW_OPTIONS"] == "1" { optionsOpen = true }
         }
-        .confirmationDialog("Delete the preview of #\(project.previewPullNumber ?? 0)?", isPresented: $confirmingDelete) {
+        .confirmationDialog("Delete the preview?", isPresented: $confirmingDelete) {
             Button("Delete preview", role: .destructive) { Task { await send { try await store.delete(project, app: app) } } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Posts /delete-preview on the pull request. The hosts go down within a few minutes; a new /preview brings them back.")
+            Text("Associated to PR #\(project.previewPullNumber ?? 0). It goes down within a few minutes; a new /preview brings it back.")
         }
         .confirmationDialog("Protect the preview from the Saturday cleanup?", isPresented: $confirmingProtect) {
             Button("Protect and redeploy") {
