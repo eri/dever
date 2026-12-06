@@ -87,7 +87,7 @@ enum ProjectCompletion {
     /// One thing Dever does in a tool when the project is marked as done. Each is a line of
     /// the confirmation, ticked by default, that the user can untick.
     struct Step: Identifiable, Equatable {
-        enum Kind: String, CaseIterable { case linear, preview }
+        enum Kind: String, CaseIterable { case linear, preview, worktrees }
         var kind: Kind
         var title: String
         var detail: String
@@ -103,14 +103,16 @@ enum ProjectCompletion {
         }
     }
 
-    /// The lines of the confirmation. Nothing in Slack (the channel is not archived) and
-    /// nothing on GitHub beyond the preview's delete command.
+    /// The lines of the confirmation. Nothing in Slack (the channel is not archived), nothing
+    /// on GitHub beyond the preview's delete command, and on this Mac the worktrees left over.
     /// - Parameters:
     ///   - linearStatus: the Linear project's status as last read; nil when it is not known,
     ///     in which case the move is offered (Linear ignores a move to the same status).
     ///   - preview: the project's preview as `PreviewStore` holds it.
+    ///   - worktrees: how many worktrees Dever made for the project's issues can go (nothing
+    ///     uncommitted in them, no agent's session open in them).
     static func steps(_ project: Project, linearStatus: LinearProjectStatus?, linearConnected: Bool,
-                      preview: PreviewStatus?, githubConnected: Bool) -> [Step] {
+                      preview: PreviewStatus?, githubConnected: Bool, worktrees: Int = 0) -> [Step] {
         var out: [Step] = []
         if project.linear != nil, linearConnected, linearStatus?.isCompleted != true {
             out.append(.init(kind: .linear, title: "Move the Linear project to Completed",
@@ -119,6 +121,10 @@ enum ProjectCompletion {
         if let number = project.previewPullNumber, githubConnected, previewRuns(preview?.phase) {
             out.append(.init(kind: .preview, title: "Delete the preview of #\(number)",
                              detail: "Posts /delete-preview on the pull request"))
+        }
+        if worktrees > 0 {
+            out.append(.init(kind: .worktrees, title: worktrees == 1 ? "Remove its worktree" : "Remove its \(worktrees) worktrees",
+                             detail: "Nothing uncommitted in \(worktrees == 1 ? "it" : "them"); the \(worktrees == 1 ? "branch stays" : "branches stay")"))
         }
         return out
     }

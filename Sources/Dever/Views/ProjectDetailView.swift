@@ -527,6 +527,8 @@ struct ProjectDetailView: View {
                 QuietEmpty(symbol: "tray", text: "No issues in this project yet")
             } else {
                 DeliveryBoard(plan: plan, project: project, labelsRepository: labelsRepository)
+                // A merged branch whose worktree is still on this Mac: proposed here, where the merge shows.
+                AgentWorktreeProposal(project: project)
             }
         }
     }

@@ -102,6 +102,7 @@ Add `DEVER_SNAPSHOT_ONBOARDING=1` to capture the onboarding stages too (`DEVER_S
 `-agentPreferred claudeCode` (or `codex`, `ask`, `""` for never asked) gives that run a preferred agent without saving it, `DEVER_SNAPSHOT_AGENT_USAGE=1` shows a made-up plan usage instead of asking Codex, and `DEVER_SNAPSHOT_AGENT_SESSION=working|waiting|finished|stale`
 puts a made-up agent session on the `agent` scene's issue (`finished` adds the agent's proposal) and captures the agents' board as `agents-{dark,light}.png` (a capture run starts no listener and asks no tool).
 The board only lists sessions on an issue of a followed project, so its states are captured with Dever Canary: `DEVER_SNAPSHOT_DIR=… "build/Dever Canary.app/Contents/MacOS/Dever"` shows an agent waiting, one to review and one at work; add `DEVER_SNAPSHOT_AGENT_SESSION=quiet` for the board with no session, which lists the issues ready to start.
+`DEVER_SNAPSHOT_WORKTREES=1` puts one made-up worktree, merged and clean, on the first project: the line that proposes to remove it sits under its Delivery panel (`DEVER_SNAPSHOT_SCROLL_END=1` to see it).
 `DEVER_SNAPSHOT_ISSUE=1` opens the first project's first issue and saves `issue-{dark,light}.png` plus a `-end` capture
 scrolled to the comments; add `DEVER_SNAPSHOT_CHOICE=Status` (or `Priority`, `Assignee`) to open that chip's list, and
 `DEVER_SNAPSHOT_TRIAGE=1` to write the issue's current priority back and show the confirmation line.

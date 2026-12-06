@@ -52,7 +52,8 @@ final class CompletionStore: ObservableObject {
     static var demoSteps: [ProjectCompletion.Step]? {
         guard snapshotScene != nil else { return nil }
         return [.init(kind: .linear, title: "Move the Linear project to Completed", detail: "Now In Progress"),
-                .init(kind: .preview, title: "Delete the preview of #4714", detail: "Posts /delete-preview on the pull request")]
+                .init(kind: .preview, title: "Delete the preview of #4714", detail: "Posts /delete-preview on the pull request"),
+                .init(kind: .worktrees, title: "Remove its 2 worktrees", detail: "Nothing uncommitted in them; the branches stay")]
     }
 
     func setDemo(mentions: [UUID: [Mention]], undo: Undo?) {
@@ -71,6 +72,8 @@ final class CompletionStore: ObservableObject {
            let read = try? await IssueStore.shared.status(project: linear.id, app: app) {
             status = read
         }
+        // The worktrees are read from git now, so the line counts what is there.
+        await AgentWorktreeStore.shared.scan(maxAge: 30)
         return steps(for: project, status: status, app: app)
     }
 
@@ -85,7 +88,8 @@ final class CompletionStore: ObservableObject {
 
     private func steps(for project: Project, status: LinearProjectStatus?, app: AppState) -> [ProjectCompletion.Step] {
         ProjectCompletion.steps(project, linearStatus: status, linearConnected: app.linear != nil,
-                                preview: PreviewStore.shared.state(for: project)?.status, githubConnected: app.github != nil)
+                                preview: PreviewStore.shared.state(for: project)?.status, githubConnected: app.github != nil,
+                                worktrees: AgentWorktreeStore.shared.removable(for: project, done: true, app: app).count)
     }
 
     /// Marks the project as done at once, then does what was left ticked in the tools.
@@ -93,6 +97,7 @@ final class CompletionStore: ObservableObject {
     func markDone(_ project: Project, steps: Set<ProjectCompletion.Step.Kind>, app: AppState) async -> [ProjectCompletion.Step.Kind: String] {
         let previous = project.linear.flatMap { IssueStore.shared.statuses[$0.id] }
         let movesLinear = steps.contains(.linear) && project.linear != nil
+        let leftovers = AgentWorktreeStore.shared.removable(for: project, done: true, app: app)
         Motion.run(Motion.move) { app.markDone(project, previousLinearStatus: movesLinear ? previous : nil) }
         var failures: [ProjectCompletion.Step.Kind: String] = [:]
         guard Self.snapshotScene == nil else { return failures }
@@ -118,6 +123,10 @@ final class CompletionStore: ObservableObject {
                 failures[.preview] = error.localizedDescription
             }
         }
+        if steps.contains(.worktrees) {
+            // Listed before the mark: a done project's issues are no longer read behind the scenes.
+            if let problem = await AgentWorktreeStore.shared.remove(leftovers) { failures[.worktrees] = problem }
+        }
         offerUndo(.init(project: project.id, name: project.name, movedLinear: moved, deletedPreview: deleted))
         return failures
     }
@@ -132,6 +141,8 @@ final class CompletionStore: ObservableObject {
                 if let i = app.projects.firstIndex(where: { $0.id == project.id }) { app.projects[i].linearStatusBeforeDone = before }
             case .preview:
                 try await PreviewStore.shared.delete(project, app: app)
+            case .worktrees:
+                return await AgentWorktreeStore.shared.remove(AgentWorktreeStore.shared.removable(for: project, done: true, app: app))
             }
             return nil
         } catch {

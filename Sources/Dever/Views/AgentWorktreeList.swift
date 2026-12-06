@@ -5,19 +5,14 @@ import SwiftUI
 /// uncommitted work; the branch always stays.
 struct AgentWorktreeList: View {
     @EnvironmentObject var app: AppState
+    @ObservedObject private var store = AgentWorktreeStore.shared
     @ObservedObject private var agents = AgentStore.shared
     @ObservedObject private var issues = IssueStore.shared
     @ObservedObject private var github = GitHubStore.shared
-    @State private var worktrees: [AgentWorktreeEntry]?
     @State private var removing: String?
     @State private var problem: String?
 
-    /// Branches whose pull request is merged, per repository, as GitHub was last read.
-    private func merged(_ repository: String) -> Set<String> {
-        let known = github.repository(repository) ?? app.projects.flatMap { app.repositories(for: $0) }
-            .first { $0.lowercased() == repository.lowercased() }.flatMap { github.repository($0) }
-        return Set((known?.merged ?? []).map { $0.head.ref.lowercased() })
-    }
+    private var worktrees: [AgentWorktreeEntry]? { store.entries }
 
     /// The branches of the issues of done projects, as far as their issues are held.
     private var doneBranches: Set<String> {
@@ -47,7 +42,7 @@ struct AgentWorktreeList: View {
     }
 
     private func row(_ entry: AgentWorktreeEntry) -> some View {
-        let standing = entry.standing(sessions: Array(agents.sessions.values), mergedBranches: merged(entry.repository),
+        let standing = entry.standing(sessions: Array(agents.sessions.values), mergedBranches: store.merged(entry.repository, app: app),
                                       doneBranches: doneBranches)
         let name = entry.branch ?? entry.path.lastPathComponent
         return HStack(spacing: 12) {
@@ -81,8 +76,7 @@ struct AgentWorktreeList: View {
     }
 
     private func scan() async {
-        let clones = AgentPreferences.clones
-        worktrees = await Task.detached(priority: .utility) { AgentWorktrees.scan(clones: clones) }.value
+        await store.scan()
         // Done projects are no longer read behind the scenes: with worktrees to judge, their
         // issues are read once here (an hour at most apart), to know which branches were theirs.
         guard worktrees?.isEmpty == false, Snapshotter.directory == nil else { return }
@@ -95,13 +89,8 @@ struct AgentWorktreeList: View {
         removing = entry.id
         problem = nil
         Task {
-            do {
-                try await Task.detached { try AgentWorktrees.remove(entry) }.value
-            } catch {
-                problem = "Not removed: \(error.localizedDescription)"
-            }
+            problem = await store.remove([entry]).map { "Not removed: \($0)" }
             removing = nil
-            await scan()
         }
     }
 }

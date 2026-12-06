@@ -101,6 +101,23 @@ final class AgentBoardTests: XCTestCase {
 
     /// Against a repository made for the test: Dever's worktrees are found beside the clone, a clean
     /// one is removed, and git itself refuses one that holds uncommitted work.
+    func testAProjectsWorktreesAreProposedOnceMergedOrWhenItIsMarkedDone() {
+        func entry(_ branch: String, dirty: Bool = false) -> AgentWorktreeEntry {
+            AgentWorktreeEntry(path: URL(fileURLWithPath: "/code/.dever/worktrees/app/\(branch.replacingOccurrences(of: "/", with: "-"))"),
+                               clone: URL(fileURLWithPath: "/code/app"), repository: "acme/app", branch: branch, dirty: dirty)
+        }
+        let entries = [entry("sam/eng-1"), entry("sam/eng-2"), entry("sam/eng-3", dirty: true), entry("sam/eng-4"), entry("other/eng-9")]
+        let branches: Set<String> = ["sam/eng-1", "sam/eng-2", "sam/eng-3", "sam/eng-4"]
+        let busy = [session("s", .working, branch: "sam/eng-4", cwd: "/code/.dever/worktrees/app/sam-eng-4")]
+        let merged: (String) -> Set<String> = { $0 == "acme/app" ? ["sam/eng-1", "sam/eng-3", "sam/eng-4", "other/eng-9"] : [] }
+        // At the merge: only the merged, clean and free one of this project's issues.
+        XCTAssertEqual(AgentWorktrees.removable(entries, branches: branches, sessions: busy, merged: merged).map(\.branch), ["sam/eng-1"])
+        // When the project is marked as done: the unmerged clean one goes too; work and sessions are still kept.
+        XCTAssertEqual(AgentWorktrees.removable(entries, branches: branches, sessions: busy, done: true, merged: merged).map(\.branch),
+                       ["sam/eng-1", "sam/eng-2"])
+        XCTAssertTrue(AgentWorktrees.removable(entries, branches: [], sessions: [], done: true, merged: merged).isEmpty)
+    }
+
     func testWorktreesAreFoundAndOnlyACleanOneIsRemoved() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent("dever-board-\(UUID().uuidString)").resolvingSymlinksInPath()

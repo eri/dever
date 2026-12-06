@@ -153,6 +153,20 @@ enum AgentWorktrees {
         return out
     }
 
+    /// Among `entries`, the worktrees on one of `branches` (a project's issues) that can go: nothing
+    /// uncommitted, no session open in them, and their pull request merged. With `done` (the project
+    /// is being marked as done), a clean and free one goes merged or not.
+    static func removable(_ entries: [AgentWorktreeEntry], branches: Set<String>, sessions: [AgentSession], done: Bool = false,
+                          merged: (String) -> Set<String>) -> [AgentWorktreeEntry] {
+        entries.filter { entry in
+            guard let branch = entry.branch?.lowercased(), branches.contains(branch) else { return false }
+            switch entry.standing(sessions: sessions, mergedBranches: merged(entry.repository), doneBranches: done ? branches : []) {
+            case .removable, .leftover: return true
+            case .inUse, .uncommitted, .notMerged: return false
+            }
+        }
+    }
+
     /// Removes a worktree with git, which itself refuses one that holds uncommitted work: nothing is forced.
     static func remove(_ entry: AgentWorktreeEntry) throws {
         let removed = AgentLauncher.git(["worktree", "remove", entry.path.path], in: entry.clone, timeout: 60)

@@ -512,8 +512,13 @@ answers nothing in the agent's place.
 Settings › Agents, not on the board. One can be removed when its pull request is merged (as GitHub was
 last read) or its project is marked as done, nothing uncommitted is left in it and no session is open in
 it; otherwise the row says why not. Removing is `git worktree remove` without force, so git itself
-refuses a worktree that holds work; the branch stays. Not built: proposing the removal at the moment
-the pull request merges or the project is marked as done.
+refuses a worktree that holds work; the branch stays.
+
+The removal is **proposed where it happens** (`AgentWorktreeStore`, one reading for the three places):
+under a project's Delivery panel, one quiet line once a branch of its issues is merged and its worktree
+is clean and free ("Remove worktree", or "Not now", remembered until the app quits); and in the "Mark
+as done" confirmation, a ticked line "Remove its N worktrees", merged or not, like the other things
+Dever does then.
 
 Phases 1 and 2 can swap: 2 first gives the clearer development phase sooner, with sessions tied to
 issues by branch alone; 1 first gives the launch record that makes the tie exact.

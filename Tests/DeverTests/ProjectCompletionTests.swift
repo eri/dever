@@ -88,6 +88,16 @@ final class ProjectCompletionTests: XCTestCase {
         XCTAssertTrue(ProjectCompletion.steps(project(linear: false), linearStatus: nil, linearConnected: true, preview: nil, githubConnected: true).isEmpty)
     }
 
+    func testStepsOfferTheWorktreesLeftOnThisMac() {
+        func steps(_ n: Int) -> [ProjectCompletion.Step] {
+            ProjectCompletion.steps(project(), linearStatus: completed, linearConnected: true, preview: nil, githubConnected: true, worktrees: n)
+        }
+        XCTAssertTrue(steps(0).isEmpty)
+        XCTAssertEqual(steps(1).map(\.kind), [.worktrees])
+        XCTAssertEqual(steps(1).first?.title, "Remove its worktree")
+        XCTAssertEqual(steps(3).first?.title, "Remove its 3 worktrees")
+    }
+
     func testStepsOfferThePreviewOnlyWhileItRuns() {
         var p = project()
         p.previewPullNumber = 12

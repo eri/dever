@@ -164,6 +164,8 @@ struct MarkDoneSheet: View {
         case .linear: BrandLogo(service: .linear, size: 16).foregroundStyle(Soot.ink).frame(width: 20).accessibilityHidden(true)
         case .preview: Image(systemName: "globe").font(.system(size: 15, weight: .medium)).foregroundStyle(Soot.ink)
             .frame(width: 20).accessibilityHidden(true)
+        case .worktrees: Image(systemName: "arrow.triangle.branch").font(.system(size: 15, weight: .medium)).foregroundStyle(Soot.ink)
+            .frame(width: 20).accessibilityHidden(true)
         }
     }
 
