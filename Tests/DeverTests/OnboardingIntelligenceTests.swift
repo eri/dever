@@ -85,6 +85,21 @@ final class OnboardingIntelligenceTests: XCTestCase {
         XCTAssertFalse(said.contains { $0.contains("GB") })
     }
 
+    func testTheWayPastAStageSaysWhatItDoes() {
+        // One word asked, or "not now" among the answers: no second way out.
+        XCTAssertEqual(Stage.name.wayOut, .none)
+        XCTAssertEqual(Stage.intelligence.wayOut, .none)
+        // A stage with a default goes on to the next one.
+        XCTAssertEqual(Stage.repositories.wayOut, .skip)
+        XCTAssertEqual(Stage.channels.wayOut, .skip)
+        // Leaving onboarding is said as such, never as "skip": without tools, and at the end.
+        for stage in [Stage.connect, .project] {
+            guard case .leave(let title, let hint) = stage.wayOut else { return XCTFail("\(stage) closes onboarding") }
+            XCTAssertFalse(title.lowercased().contains("skip"))
+            XCTAssertTrue(hint.hasPrefix("Open Dever"))
+        }
+    }
+
     func testAnUnsupportedMacHasNeitherTheStageNorItsMark() {
         XCTAssertEqual(Stage.flow(intelligence: true), [.name, .connect, .repositories, .channels, .intelligence, .project])
         XCTAssertEqual(Stage.flow(intelligence: false), [.name, .connect, .repositories, .channels, .project])

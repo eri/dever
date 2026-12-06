@@ -42,6 +42,30 @@ struct OnboardingView: View {
         }
 
         /// The stage shown for `self`: a stage this Mac's flow does not have gives way to the next.
+        /// The quiet way past a stage, under its own action. "Skip for now" used to sit under
+        /// every stage and close onboarding from any of them: it read as "skip this step" and
+        /// did something else, and on the last stage it was the only word left for "done".
+        enum WayOut: Equatable {
+            /// The stage has its own answer for "not now", or asks one word: no second way out.
+            case none
+            /// Leaves this stage as it is and goes on to the next.
+            case skip
+            /// Closes onboarding and opens Dever, said in the stage's own terms.
+            case leave(title: String, hint: String)
+        }
+
+        var wayOut: WayOut {
+            switch self {
+            case .name: .none
+            // Nothing after this stage can be set up without the tools.
+            case .connect: .leave(title: "Set up later", hint: "Open Dever now; connect your tools in Settings.")
+            case .repositories, .channels: .skip
+            // "Not now" is one of the stage's answers.
+            case .intelligence: .none
+            case .project: .leave(title: "Add projects later", hint: "Open Dever now; add a project from the Overview.")
+            }
+        }
+
         func resolved(intelligence: Bool) -> Stage {
             self == .intelligence && !intelligence ? .project : self
         }
@@ -113,8 +137,17 @@ struct OnboardingView: View {
                     case .intelligence: IntelligenceControls(next: { go(.project) })
                     case .project: ProjectControls(finish: finish)
                     }
-                    // The way out, under every stage's own action: same place, same words.
-                    SkipButton { finish(.overview) }
+                    // The quiet way past the stage, where it has one: same place, words that say
+                    // what it does.
+                    switch shown.wayOut {
+                    case .none: EmptyView()
+                    case .skip:
+                        SkipButton(title: "Skip for now", hint: "Leave this as it is; change it later in Settings.") {
+                            go(shown == .repositories ? afterRepositories : afterChannels)
+                        }
+                    case .leave(let title, let hint):
+                        SkipButton(title: title, hint: hint) { finish(.overview) }
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -181,14 +214,16 @@ struct StageHead: View {
     }
 }
 
-/// A tertiary way out of onboarding: lime text, no fill, under the stage's primary action.
+/// The tertiary way past a stage: lime text, no fill, under the stage's primary action.
 private struct SkipButton: View {
+    let title: String
+    let hint: String
     let action: () -> Void
     var body: some View {
-        Button("Skip for now", action: action)
+        Button(title, action: action)
             .buttonStyle(TertiaryButton(lift: Soot.surface, font: .system(size: 14, weight: .semibold), height: 32))
             .padding(.leading, -8)
-            .help("Go straight to Dever; set things up later in Settings.")
+            .help(hint)
     }
 }
 
@@ -508,76 +543,14 @@ private struct ProjectControls: View {
                           recommended: false, enabled: true) { finish(.newProject) }
             }
             .frame(maxWidth: 400)
-            AlertsRow()
-                .frame(maxWidth: 400)
-                .padding(.top, 12)
+            // No notifications switch here: under the three ways to add a project it read as a
+            // fourth, and it asked before there was anything to be notified about. Dever asks
+            // macOS once the first project exists (ContentView), and Settings › Notifications holds
+            // the switch.
         }
     }
 }
 
-
-/// Notifications, with a control that matches what macOS allows right now: the same switch
-/// as Settings › Notifications, a link to System Settings once denied.
-private struct AlertsRow: View {
-    @State private var status: UNAuthorizationStatus = .notDetermined
-    @State private var on = AlertKind.allCases.allSatisfy(\.isEnabled)
-
-    private var authorized: Bool { status == .authorized || status == .provisional }
-
-    /// On: every kind enabled. Off: every kind off. Switching on asks macOS first when needed.
-    private var master: Binding<Bool> {
-        Binding(get: { authorized && on }, set: { value in
-            on = value
-            for kind in AlertKind.allCases { UserDefaults.standard.set(value, forKey: kind.settingKey) }
-            if value, !authorized {
-                Task { _ = await Notifier.shared.requestAuthorization(); await refresh() }
-            }
-        })
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "bell").font(.system(size: 16)).foregroundStyle(Soot.ink).frame(width: 22)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Notifications").font(.system(size: 16, weight: .medium)).foregroundStyle(Soot.ink)
-                Text("When a pipeline fails").font(.system(size: 13)).foregroundStyle(Soot.muted)
-                    .lineLimit(1)
-            }
-            Spacer()
-            if status == .denied {
-                Button("Open Settings") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                .buttonStyle(TertiaryButton(font: .system(size: 14, weight: .semibold)))
-                .help("Notifications are turned off for Dever in System Settings.")
-            } else {
-                Toggle("Notifications", isOn: master)
-                    .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
-            }
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 64)
-        .overlay(RoundedRectangle(cornerRadius: Soot.radius).strokeBorder(Soot.surface, lineWidth: 1.5))
-        .contentShape(Rectangle())
-        .onTapGesture { if status != .denied { master.wrappedValue.toggle() } }
-        .handCursor(status != .denied)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(status == .denied ? [] : .isToggle)
-        .accessibilityValue(status == .denied ? "Off in System Settings" : master.wrappedValue ? "On" : "Off")
-        .task { await refresh() }
-        // Back from System Settings: show the new state.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await refresh() }
-        }
-    }
-
-    private func refresh() async {
-        status = await Notifier.shared.authorizationStatus()
-    }
-}
 
 // MARK: - The stage: Dever's own window, filling in
 

@@ -180,10 +180,13 @@ struct ContentView: View {
         .task {
             LookAgain.shared.start()
             store.startAutoRefresh(app)
-            // Ask once, when there is something to be notified about.
-            if !app.projects.isEmpty, await Notifier.shared.authorizationStatus() == .notDetermined {
-                _ = await Notifier.shared.requestAuthorization()
-            }
+        }
+        // Ask macOS once, when there is something to be notified about: at launch with projects,
+        // or the moment the first one is added (onboarding no longer asks).
+        .task(id: app.projects.isEmpty) {
+            guard Snapshotter.directory == nil, !app.projects.isEmpty,
+                  await Notifier.shared.authorizationStatus() == .notDetermined else { return }
+            _ = await Notifier.shared.requestAuthorization()
         }
         .task {
             if let dir = Snapshotter.directory { await Snapshotter.run(in: dir, projects: app.projects, app: app) }
