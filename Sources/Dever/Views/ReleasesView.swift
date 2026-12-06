@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Where the weekly release stands, for the whole team, in one column: the cycle and the next
-/// production date, what QA covered, the few things that need someone, what is on board, and
-/// what shipped lately. Counts first; the tickets of a row are behind a click.
+/// The weekly release as a path to walk: a verdict (how many steps are left, how many tickets
+/// QA validated, how long is left), then the steps in the order they are done, the first one
+/// not done carrying what to do. What is on board and what shipped are folded at the foot.
 /// The cycle is read off the calendar; the rest is `ReleaseStore`'s feed laid over the issues
 /// `IssueStore` holds (`ReleaseBoard`). Its data contract is on `ReleaseStore`.
 struct ReleasesView: View {
@@ -16,7 +16,10 @@ struct ReleasesView: View {
     @State private var search = ""
     @State private var showsAllShipped = false
     @State private var showsAllLate = false
-    @State private var showsAllNoGo = false
+    /// The project whose tickets are shown under the tiles; the two lists folded at the foot.
+    @State private var picked: String?
+    @State private var showsBoard = false
+    @State private var showsShipped = false
     /// The late merges labelled on this screen: they stay listed, so a wrong pick can be changed.
     @State private var labelled: Set<Int> = []
     @State private var noteTask: Task<Void, Never>?
@@ -38,24 +41,29 @@ struct ReleasesView: View {
                 let now = ReleaseDemo.now ?? context.date
                 let moment = ReleaseCycle.moment(at: now)
                 VStack(alignment: .leading, spacing: 0) {
-                    head(moment, now: now, clock: context.date)
-                    track(moment).padding(.top, 20)
                     if let feed = store.feed {
                         let board = ReleaseBoard.board(feed: feed, projects: followed, step: moment.step)
-                        band(feed, board).padding(.top, 24)
-                        if board.needsSomeone { needs(feed, board, moment) }
+                        let path = ReleaseBoard.path(board, moment: moment, requestOpen: feed.heads.openRelease != nil)
+                        hero(moment, now: now, clock: context.date, feed: feed, board: board, path: path)
+                        steps(feed, board, path)
                         if let note {
                             Text(note.text).font(.system(size: 12)).foregroundStyle(note.failed ? Theme.negative : Soot.muted)
-                                .fixedSize(horizontal: false, vertical: true).padding(.top, 10).transition(.opacity)
+                                .fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.leading, 42).transition(.opacity)
                         }
-                        onBoard(board)
-                        if !board.shipped.isEmpty { shipped(board) }
-                    } else if let missing = store.feedMissing {
-                        nothing(missing)
-                    } else if store.feedFailed {
-                        unread
+                        VStack(spacing: 0) {
+                            onBoard(board)
+                            if !board.shipped.isEmpty { shipped(board) }
+                        }
+                        .padding(.top, 24)
                     } else {
-                        loading
+                        hero(moment, now: now, clock: context.date, feed: nil, board: nil, path: nil)
+                        if let missing = store.feedMissing {
+                            nothing(missing)
+                        } else if store.feedFailed {
+                            unread
+                        } else {
+                            loading
+                        }
                     }
                 }
                 .dissolveWhenReduced(value: store.feed)
@@ -88,17 +96,119 @@ struct ReleasesView: View {
         .task { await keepCurrent() }
     }
 
-    // MARK: Head
+    // MARK: Verdict
 
-    private func head(_ moment: ReleaseCycle.Moment, now: Date, clock: Date) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(ReleaseCycle.title(moment)).font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Soot.ink)
-                    .accessibilityAddTraits(.isHeader)
+    /// Where the release stands, in words and on the week's dates: when merging should stop,
+    /// when testing started and how far it is, when the go is due, when production is planned.
+    /// The release request is offered here only once everything before it is done (or when it
+    /// is already open); until then it sits, quiet, at the end of the list.
+    private func hero(_ moment: ReleaseCycle.Moment, now: Date, clock: Date, feed: ReleaseBoard.Feed?, board: ReleaseBoard.Board?,
+                      path: ReleaseBoard.Path?) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(ReleaseCycle.title(moment)).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.muted).monospacedDigit()
+                    Text(ReleaseCycle.standing(moment, tested: path?.tested ?? 0, total: path?.total ?? 0))
+                        .font(.system(size: 28, weight: .semibold)).tracking(-0.8)
+                        .foregroundStyle(Soot.ink).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Spacer(minLength: 16)
-                freshness(clock)
+                VStack(alignment: .trailing, spacing: 12) {
+                    freshness(clock)
+                    if let path, let feed, path.ready, let url = feed.releaseURL {
+                        Link(destination: url) {
+                            HStack(spacing: 5) {
+                                Text(path.requestOpen ? "Open release request" : "Create release request")
+                                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+                            }
+                        }
+                        .buttonStyle(PrimaryButton())
+                        .accessibilityHint("Opens GitHub")
+                    }
+                }
             }
-            Text(ReleaseCycle.line(moment, at: now)).font(.system(size: 14)).foregroundStyle(Soot.muted).monospacedDigit()
+            timeline(moment, now: now, path: path)
+        }
+    }
+
+    /// The week on one line: four dates evenly spread, the line filled up to now.
+    private func timeline(_ moment: ReleaseCycle.Moment, now: Date, path: ReleaseBoard.Path?) -> some View {
+        let dates = ReleaseCycle.milestones(moment, at: now)
+        let fraction = ReleaseCycle.progress(moment, at: now)
+        let current = dates.last(where: \.passed)?.kind
+        return HStack(alignment: .top, spacing: 0) {
+            ForEach(dates) { date in
+                VStack(alignment: .leading, spacing: 8) {
+                    dot(date, current: date.kind == current)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name(date)).font(.system(size: 13, weight: date.kind == current ? .semibold : .medium))
+                            .foregroundStyle(date.passed ? Soot.ink : Soot.muted).lineLimit(1)
+                        Text(ReleaseCycle.stamp(date.date)).font(.system(size: 12)).foregroundStyle(Soot.muted).monospacedDigit().lineLimit(1)
+                        if date.kind == .testing, date.passed, let path, path.total > 0 {
+                            HStack(spacing: 8) {
+                                progress(Double(path.tested) / Double(path.total), done: path.tested == path.total)
+                                Text("\(ReleaseCycle.percent(path.tested, path.total)) % · \(path.tested) of \(path.total)")
+                                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Soot.ink).monospacedDigit().lineLimit(1)
+                            }
+                            .padding(.top, 4)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(name(date)), \(ReleaseCycle.stamp(date.date))\(date.passed ? ", passed" : "")")
+            }
+        }
+        .background(alignment: .topLeading) {
+            GeometryReader { geo in
+                // From the first date's mark to the last one's: three of the four columns.
+                let span = geo.size.width * 0.75
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Soot.ink.opacity(0.12)).frame(width: span, height: 3)
+                    Capsule().fill(Soot.lime).frame(width: max(0, span * fraction), height: 3)
+                }
+                .offset(x: 12, y: 10.5)
+            }
+            .accessibilityHidden(true)
+        }
+        .motion(Motion.ui, value: fraction)
+    }
+
+    /// A date's mark: a check once passed, lime for the stretch the week is in, an outline ahead.
+    private func dot(_ date: ReleaseCycle.Milestone, current: Bool) -> some View {
+        ZStack {
+            Circle().fill(Soot.ground)
+            if current {
+                Circle().fill(Soot.lime)
+                Image(systemName: symbol(date.kind)).font(.system(size: 11, weight: .bold)).foregroundStyle(Soot.limeInk)
+            } else if date.passed {
+                Circle().fill(Soot.lime)
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.limeInk)
+            } else {
+                Circle().strokeBorder(Soot.edge.opacity(0.7))
+                Image(systemName: symbol(date.kind)).font(.system(size: 11, weight: .medium)).foregroundStyle(Soot.muted)
+            }
+        }
+        .frame(width: 24, height: 24)
+        .accessibilityHidden(true)
+    }
+
+    private func symbol(_ kind: ReleaseCycle.Milestone.Kind) -> String {
+        switch kind {
+        case .freeze: "snowflake"
+        case .testing: "checklist"
+        case .go: "checkmark.seal"
+        case .production: "paperplane"
+        }
+    }
+
+    private func name(_ date: ReleaseCycle.Milestone) -> String {
+        switch date.kind {
+        case .freeze: date.passed ? "Merging stopped" : "Stop merging"
+        case .testing: date.passed ? "Testing started" : "Testing starts"
+        case .go: date.passed ? "Go was due" : "Go due"
+        case .production: "Production"
         }
     }
 
@@ -120,96 +230,190 @@ struct ReleasesView: View {
         }
     }
 
-    /// The five steps of the week: the ones behind filled, the current one in lime with its name
-    /// in full ink, the ones ahead neutral.
-    private func track(_ moment: ReleaseCycle.Moment) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            ForEach(ReleaseCycle.Step.allCases, id: \.self) { step in
-                let current = step == moment.step
-                VStack(alignment: .leading, spacing: 8) {
-                    Capsule().fill(current ? Soot.lime : Soot.ink.opacity(step < moment.step ? 0.45 : 0.12)).frame(height: 4)
-                    Text(ReleaseCycle.label(step, moment)).font(.system(size: 12, weight: current ? .semibold : .regular))
-                        .foregroundStyle(current ? Soot.ink : Soot.muted).monospacedDigit().lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .motion(Motion.ui, fade: true, value: moment.step)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Release cycle")
-        .accessibilityValue("\(moment.step.name), step \(moment.step.rawValue + 1) of \(ReleaseCycle.Step.allCases.count)")
-    }
+    // MARK: Path
 
-    // MARK: QA
-
-    /// What QA covered, and the page's one action: the release pull request.
-    private func band(_ feed: ReleaseBoard.Feed, _ board: ReleaseBoard.Board) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "tag").font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.muted).frame(width: 18)
-                .accessibilityHidden(true)
-            if let tag = board.tag {
-                Text("Tested up to").font(.system(size: 14)).foregroundStyle(Soot.ink)
-                IDPill(text: tag.name).fixedSize()
-            } else {
-                Text("Not tested yet").font(.system(size: 14)).foregroundStyle(Soot.ink)
+    private func steps(_ feed: ReleaseBoard.Feed, _ board: ReleaseBoard.Board, _ path: ReleaseBoard.Path) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // The freeze is one of the dates above; the list keeps what is done by someone.
+            let shown = path.steps.filter { $0.kind != .freeze }
+            let left = shown.filter { $0.kind != .request && $0.state != .done }.count
+            title("Before the release", detail: left > 0 ? "\(left) to do" : nil).padding(.bottom, 4)
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, step in
+                stepRow(step, number: index + 1, last: index == shown.count - 1, feed: feed, board: board, path: path)
             }
-            Text(ReleaseBoard.coverage(board)).font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit().lineLimit(1)
-            Spacer(minLength: 12)
-            if let url = feed.releaseURL {
-                Link(destination: url) {
-                    HStack(spacing: 5) {
-                        Text(feed.heads.openRelease == nil ? "Create release request" : "Open release request")
-                        Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
-                    }
-                }
-                .buttonStyle(PrimaryButton())
-                .accessibilityHint("Opens GitHub")
-            }
-        }
-        .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 12)
-        .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    // MARK: Needs you
-
-    private func needs(_ feed: ReleaseBoard.Feed, _ board: ReleaseBoard.Board, _ moment: ReleaseCycle.Moment) -> some View {
-        let late = board.late(keeping: labelled)
-        let short = board.noGo
-        return VStack(alignment: .leading, spacing: 10) {
-            title("Needs you")
-            VStack(spacing: 0) {
-                if !late.isEmpty {
-                    need("arrow.triangle.merge", Text("\(late.count) \(late.count == 1 ? "merge" : "merges") after \(board.tag?.words ?? "the QA tag")")) { EmptyView() }
-                    ForEach(showsAllLate ? late : Array(late.prefix(3))) { pull in lateLine(pull) }
-                    if late.count > 3 { more(late.count, $showsAllLate) }
-                }
-                if let only = short.first, short.count == 1 {
-                    if !late.isEmpty { hairline }
-                    need("checkmark.seal", Text(only.project.name).fontWeight(.medium) + Text(" has no go yet")) { askButton(only) }
-                } else if !short.isEmpty {
-                    if !late.isEmpty { hairline }
-                    need("checkmark.seal", Text("\(short.count) projects have no go yet")) { EmptyView() }
-                    ForEach(showsAllNoGo ? short : Array(short.prefix(2))) { ask in noGoLine(ask) }
-                    if short.count > 2 { more(short.count, $showsAllNoGo) }
-                }
-                if !board.hotfixesOff.isEmpty, let url = feed.backMergeURL {
-                    if !late.isEmpty || !short.isEmpty { hairline }
-                    let count = board.hotfixesOff.count
-                    need("arrow.uturn.left", Text("\(count) \(count == 1 ? "hotfix" : "hotfixes") on production \(count == 1 ? "is" : "are") not on staging")) {
-                        ExternalLink("Open back-merge", destination: url, lift: Soot.ground)
-                    }
-                }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 4)
-            .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
-            .dissolveWhenReduced(value: [late.count, short.count, showsAllLate ? 1 : 0, showsAllNoGo ? 1 : 0])
         }
         .padding(.top, 28)
+        .dissolveWhenReduced(value: path.steps)
+        .motion(Motion.ui, value: path.steps.map(\.id))
     }
 
-    private func more(_ count: Int, _ expanded: Binding<Bool>) -> some View {
-        ShowAllButton(count: count, expanded: expanded)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 18).padding(.bottom, 6)
+    /// A step: its mark (done, to do now, ahead), its sentence, the one action it has, and under
+    /// it what it is about when there is something to do.
+    private func stepRow(_ step: ReleaseBoard.Path.Step, number: Int, last: Bool, feed: ReleaseBoard.Feed, board: ReleaseBoard.Board,
+                         path: ReleaseBoard.Path) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            mark(step, number: number)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(verbatim: step.title).font(.system(size: 14, weight: step.state == .now ? .semibold : .regular))
+                        .foregroundStyle(Soot.ink).monospacedDigit().lineLimit(1)
+                    if step.kind == .qa, step.state == .done, let detail = step.detail {
+                        IDPill(text: detail).fixedSize()
+                    } else if let detail = step.detail {
+                        Text(verbatim: "· \(detail)").font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit().lineLimit(1)
+                    }
+                    Spacer(minLength: 12)
+                    stepAction(step, feed: feed, path: path)
+                }
+                .frame(minHeight: 28)
+                stepContent(step, board: board)
+            }
+        }
+        .padding(.vertical, 9)
+        .background(alignment: .topLeading) {
+            if !last {
+                Rectangle().fill(Soot.line).frame(width: 1).padding(.top, 41).padding(.bottom, -5)
+                    .frame(maxHeight: .infinity, alignment: .top).padding(.leading, 13.5)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Step \(number), \(step.state == .done ? "done" : step.state == .now ? "to do now" : "ahead"): \(step.title)")
+    }
+
+    /// Done: a green check. To do now: the step's glyph on lime. Ahead: the glyph, outlined.
+    private func mark(_ step: ReleaseBoard.Path.Step, number: Int) -> some View {
+        ZStack {
+            switch step.state {
+            case .done:
+                Circle().fill(Theme.positive.opacity(0.16))
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.positive)
+            case .now:
+                Circle().fill(Soot.lime)
+                Image(systemName: glyph(step.kind)).font(.system(size: 12, weight: .bold)).foregroundStyle(Soot.limeInk)
+            case .ahead:
+                Circle().strokeBorder(Soot.edge.opacity(0.6))
+                Image(systemName: glyph(step.kind)).font(.system(size: 12, weight: .medium)).foregroundStyle(Soot.muted)
+            }
+        }
+        .frame(width: 28, height: 28)
+        .accessibilityHidden(true)
+    }
+
+    private func glyph(_ kind: ReleaseBoard.Path.Kind) -> String {
+        switch kind {
+        case .freeze: "snowflake"
+        case .qa: "tag"
+        case .classify: "arrow.triangle.merge"
+        case .go: "checkmark.seal"
+        case .backMerge: "arrow.uturn.backward"
+        case .request: "paperplane"
+        }
+    }
+
+    @ViewBuilder private func stepAction(_ step: ReleaseBoard.Path.Step, feed: ReleaseBoard.Feed, path: ReleaseBoard.Path) -> some View {
+        switch step.kind {
+        case .backMerge:
+            if let url = feed.backMergeURL { ExternalLink("Open back-merge", destination: url, lift: Soot.surface).padding(.trailing, -8) }
+        case .request:
+            // Before the rest is done the request is still a click away, without being proposed.
+            if !path.ready, let url = feed.releaseURL {
+                ExternalLink(path.requestOpen ? "Open release request" : "Create it anyway", destination: url, tint: .muted, lift: Soot.surface)
+                    .padding(.trailing, -8)
+            }
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func stepContent(_ step: ReleaseBoard.Path.Step, board: ReleaseBoard.Board) -> some View {
+        switch step.kind {
+        case .classify:
+            let late = board.late(keeping: labelled)
+            if !late.isEmpty {
+                Text("QA has not seen these. Say what each one is: QA reads it as a label on the pull request.")
+                    .font(.system(size: 12)).foregroundStyle(Soot.muted).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, -6)
+                VStack(spacing: 0) {
+                    ForEach(Array((showsAllLate ? late : Array(late.prefix(3))).enumerated()), id: \.element.id) { index, pull in
+                        if index > 0 { Rectangle().fill(Soot.line).frame(height: 1) }
+                        lateLine(pull)
+                    }
+                    if late.count > 3 { ShowAllButton(count: late.count, expanded: $showsAllLate).frame(maxWidth: .infinity, alignment: .leading) }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 2)
+                .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
+            }
+        case .go:
+            projectTiles(board)
+        default: EmptyView()
+        }
+    }
+
+    /// What is on board, one tile each: a followed project with its go or how many tickets are
+    /// left to test, then what no project covers (tickets of other teams, pull requests that
+    /// name no ticket), so nothing ships unseen. A tile opens its list and, for a project with a
+    /// channel, the ask for the go.
+    private func projectTiles(_ board: ReleaseBoard.Board) -> some View {
+        let all = board.groups(.project)
+        let groups = all.filter { $0.standing != .none }.sorted { ($0.total - $0.tested, $0.title) < ($1.total - $1.tested, $1.title) }
+            + all.filter { $0.standing == .none }
+        return VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(groups) { group in tile(group) }
+            }
+            if let group = groups.first(where: { $0.id == picked }) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 10) {
+                        Text(verbatim: group.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.ink).lineLimit(1)
+                        Text(group.count).font(.system(size: 12)).foregroundStyle(Soot.muted).monospacedDigit()
+                        Spacer(minLength: 12)
+                        if let ask = board.noGo.first(where: { $0.project.id == group.project?.id }) { askButton(ask).padding(.trailing, -8) }
+                    }
+                    .padding(.horizontal, 8).frame(minHeight: 40)
+                    lines(of: leftFirst(group))
+                }
+                .padding(.horizontal, 6).padding(.top, 2)
+                .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
+                .transition(.opacity)
+            }
+        }
+        .dissolveWhenReduced(value: picked)
+    }
+
+    /// The tickets still to test before the tested ones.
+    private func leftFirst(_ group: ReleaseBoard.Group) -> ReleaseBoard.Group {
+        var group = group
+        group.tickets = group.tickets.filter { !$0.tested } + group.tickets.filter(\.tested)
+        return group
+    }
+
+    private func tile(_ group: ReleaseBoard.Group) -> some View {
+        let left = group.total - group.tested
+        let go = group.standing == .go
+        let loose = group.standing == .none
+        let on = picked == group.id
+        return Button { Motion.run(Motion.ui, fade: true) { picked = on ? nil : group.id } } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: go ? "checkmark.circle.fill" : loose ? (group.id == "none" ? "questionmark.circle" : "tray") : "circle.dotted")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(go ? Theme.positive : Soot.muted).accessibilityHidden(true)
+                    Text(verbatim: group.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
+                }
+                Text(go ? "Go" : loose ? group.count : "\(left) left to test").font(.system(size: 12, weight: go ? .semibold : .regular))
+                    .foregroundStyle(go ? Theme.positive : Soot.muted).monospacedDigit().lineLimit(1)
+                if loose {
+                    Color.clear.frame(height: 4).padding(.top, 6)
+                } else {
+                    progress(Double(group.tested) / Double(max(group.total, 1)), done: go).padding(.top, 6)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+        }
+        .buttonStyle(RowButton(lift: .ground, radius: 12))
+        .background(Soot.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Soot.edge.opacity(on ? 1 : 0)))
+        .accessibilityLabel("\(group.title), \(go ? "go" : loose ? group.count : "\(left) of \(group.total) tickets left to test")")
+        .accessibilityValue(on ? "Expanded" : "Collapsed")
     }
 
     /// The message is drafted for the project's channel; without a channel there is nowhere to ask.
@@ -221,30 +425,21 @@ struct ReleasesView: View {
         }
     }
 
-    /// A project short of its go, under the count of them.
-    private func noGoLine(_ ask: ReleaseBoard.NoGo) -> some View {
-        HStack(spacing: 10) {
-            Text(verbatim: ask.project.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
-            Text("\(ask.tested) of \(ask.total) tested").font(.system(size: 12)).foregroundStyle(Soot.muted).monospacedDigit().lineLimit(1)
-            Spacer(minLength: 12)
-            askButton(ask).padding(.trailing, -8)
+    private func symbol(_ kind: ReleaseBoard.Kind) -> String {
+        switch kind {
+        case .fix: "wrench.adjustable"
+        case .hotfix: "flame"
+        case .toCheck: "eye"
         }
-        .padding(.leading, 30)
-        .frame(minHeight: 40)
     }
 
-    private var hairline: some View { Rectangle().fill(Soot.line).frame(height: 1).padding(.leading, 30) }
-
-    /// One thing that needs someone: a glyph, a sentence, an action.
-    private func need<Action: View>(_ symbol: String, _ sentence: Text, @ViewBuilder action: () -> Action) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.muted).frame(width: 18)
-                .accessibilityHidden(true)
-            sentence.font(.system(size: 14)).foregroundStyle(Soot.ink).monospacedDigit().lineLimit(1)
-            Spacer(minLength: 12)
-            action().padding(.trailing, -8)
+    /// What a choice tells QA.
+    private func meaning(_ kind: ReleaseBoard.Kind) -> String {
+        switch kind {
+        case .fix: "Fixes something QA found in this release"
+        case .hotfix: "Urgent, ships with this release as it is"
+        case .toCheck: "New work QA must test before the go"
         }
-        .frame(minHeight: 44)
     }
 
     /// A merge that landed after the QA tag, and what it is: a label on its pull request.
@@ -259,32 +454,44 @@ struct ReleasesView: View {
                 }
             }
             .buttonStyle(TertiaryButton(tint: .ink, lift: Soot.ground, font: .system(size: 13)))
+            .padding(.leading, -8)
             .accessibilityLabel("Pull request \(pull.number), \(name)")
             .accessibilityHint("Opens GitHub")
             Spacer(minLength: 12)
-            SegmentPicker(label: "What pull request \(pull.number) is",
-                          options: ReleaseBoard.Kind.allCases.map { (label: $0.title, value: Optional($0)) },
-                          selection: Binding(get: { pull.kind }, set: { kind in if let kind { classify(pull, kind) } }),
-                          width: 232)
+            HStack(spacing: 6) {
+                ForEach(ReleaseBoard.Kind.allCases) { kind in
+                    let on = pull.kind == kind
+                    Button { classify(pull, kind) } label: {
+                        Label(kind.title, systemImage: on ? "checkmark" : symbol(kind))
+                            .labelStyle(.titleAndIcon).font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(on ? Soot.limeInk : Soot.ink)
+                            .padding(.horizontal, 10).frame(height: 26)
+                    }
+                    .buttonStyle(ChipButton(on: on, fill: Soot.surface))
+                    .sootTip(meaning(kind), detail: "Puts the label \(kind.label) on the pull request")
+                    .accessibilityLabel("\(kind.title): \(meaning(kind))")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
         }
-        .padding(.leading, 22)
-        .frame(minHeight: 44)
+        .frame(minHeight: 46)
     }
 
     // MARK: On board
 
     private func onBoard(_ board: ReleaseBoard.Board) -> some View {
         let groups = board.groups(grouping)
+        let loose = board.ticketless.count
+        let detail = board.onBoard.isEmpty ? "nothing merged since the last release"
+            : ReleaseBoard.pulls(board.onBoard.count) + (loose > 0 ? " · \(loose) without a ticket" : "")
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                title("On board", detail: board.onBoard.isEmpty ? nil : ReleaseBoard.pulls(board.onBoard.count))
-                Spacer(minLength: 12)
-                if !groups.isEmpty {
-                    SegmentPicker(label: "Group by", options: ReleaseBoard.Grouping.allCases.map { (label: $0.title, value: $0.rawValue) },
-                                  selection: $groupingRaw, width: 264, track: Soot.surface)
-                }
+            fold("On board", symbol: "shippingbox", detail: detail, open: $showsBoard)
+            if showsBoard, !groups.isEmpty {
+                SegmentPicker(label: "Group by", options: ReleaseBoard.Grouping.allCases.map { (label: $0.title, value: $0.rawValue) },
+                              selection: $groupingRaw, width: 264, track: Soot.surface)
             }
-            if groups.isEmpty {
+            if !showsBoard {
+            } else if groups.isEmpty {
                 QuietEmpty(symbol: "shippingbox", text: "Nothing merged into staging since the last release")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
@@ -302,7 +509,29 @@ struct ReleasesView: View {
                 .motion(Motion.ui, value: groups.map(\.id))
             }
         }
-        .padding(.top, 28)
+        .dissolveWhenReduced(value: showsBoard)
+    }
+
+    /// A list kept folded at the foot of the page: its name, what it holds in a few words.
+    private func fold(_ name: String, symbol: String, detail: String, open: Binding<Bool>) -> some View {
+        Button { Motion.run(Motion.ui, fade: true) { open.wrappedValue.toggle() } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.muted).frame(width: 20)
+                    .accessibilityHidden(true)
+                Text(name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Soot.ink)
+                Text(verbatim: "· \(detail)").font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit().lineLimit(1)
+                Spacer(minLength: 12)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.muted)
+                    .rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10).frame(minHeight: 40)
+        }
+        .buttonStyle(RowButton(lift: .surface, radius: 10))
+        .padding(.horizontal, -10)
+        .accessibilityLabel("\(name), \(detail)")
+        .accessibilityValue(open.wrappedValue ? "Expanded" : "Collapsed")
+        .overlay(alignment: .top) { Rectangle().fill(Soot.line).frame(height: 1) }
     }
 
     /// A group in one line: its name, how many tickets, how far QA is, and a pill that says it.
@@ -350,7 +579,7 @@ struct ReleasesView: View {
                     Capsule().fill(done ? Theme.positive : Soot.muted).frame(width: max(4, geo.size.width * fraction))
                 }
             }
-            .frame(width: 88, height: 4)
+            .frame(maxWidth: 88).frame(height: 4)
             .accessibilityHidden(true)
     }
 
@@ -420,12 +649,11 @@ struct ReleasesView: View {
         let found = board.search(search)
         let short = search.isEmpty && !showsAllShipped
         let rows = short ? Array(found.prefix(3)) : found
+        let last = board.shipped.first.map { "last \($0.version ?? "#\($0.pull.number)"), \(ReleaseCycle.day($0.pull.mergedAt))" } ?? ""
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                title("Shipped")
-                Spacer(minLength: 12)
-                searchField
-            }
+            fold("Shipped", symbol: "checkmark.circle", detail: last, open: $showsShipped)
+            if showsShipped {
+            searchField
             VStack(spacing: 0) {
                 if rows.isEmpty {
                     QuietEmpty(symbol: "magnifyingglass", text: "Nothing shipped matches \u{201C}\(search)\u{201D}").padding(.horizontal, -12)
@@ -444,8 +672,9 @@ struct ReleasesView: View {
             .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
             .dissolveWhenReduced(value: rows.map(\.release.id))
             .motion(Motion.ui, value: rows.map(\.release.id))
+            }
         }
-        .padding(.top, 28)
+        .dissolveWhenReduced(value: showsShipped)
     }
 
     /// "4.12.0 · Wed 2 Dec · 5 projects · 41 tickets": opens the release's pull request.
@@ -501,22 +730,11 @@ struct ReleasesView: View {
         .frame(minHeight: 32)
     }
 
-    /// No value yet: the band and the rows at their real sizes.
+    /// No value yet: the steps at their real sizes.
     private var loading: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Skeleton(width: 18, height: 14)
-                Skeleton(width: 220)
-                Spacer()
-                Skeleton(width: 168, height: 36, radius: Soot.radius)
-            }
-            .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 12)
-            .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
-            .padding(.top, 24)
-            Skeleton(width: 180, height: 14).frame(height: 32).padding(.top, 28).padding(.bottom, 10)
-            SkeletonRows(count: 5, leading: nil, trailing: 104)
-                .padding(.horizontal, 14).padding(.vertical, 4)
-                .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
+            Skeleton(width: 120, height: 14).frame(height: 32).padding(.top, 24).padding(.bottom, 4)
+            SkeletonRows(count: 5, leading: 22, trailing: nil)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading the release")
@@ -571,16 +789,17 @@ struct ReleasesView: View {
         }
     }
 
-    /// Capture runs: DEVER_SNAPSHOT_RELEASES_SHOW=tickets unfolds the first group, `ask` opens
+    /// Capture runs: DEVER_SNAPSHOT_RELEASES_SHOW=tickets opens a project's tickets, `board` unfolds what is on board, `ask` opens
     /// the message drafted for the first project without its go, `search` looks a ticket up.
     private func stage() {
         guard Snapshotter.directory != nil, let feed = store.feed,
               let show = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_RELEASES_SHOW"] else { return }
         let board = ReleaseBoard.board(feed: feed, projects: followed, step: ReleaseCycle.moment(at: ReleaseDemo.now ?? Date()).step)
         switch show {
-        case "tickets": if let first = board.groups(grouping).first { unfolded = [first.id] }
+        case "tickets": picked = board.noGo.first?.project.linear.flatMap { id in board.groups(.project).first { $0.project?.linear?.id == id.id }?.id }
+        case "board": showsBoard = true
         case "ask": asking = board.noGo.first
-        case "search": search = "PAY-2003"
+        case "search": showsShipped = true; search = "PAY-2003"
         default: break
         }
     }
@@ -596,7 +815,7 @@ struct ReleasesView: View {
         }
     }
 
-    /// One line under "Needs you", read out, gone after a few seconds (longer for a failure).
+    /// One line under the path, read out, gone after a few seconds (longer for a failure).
     private func say(_ text: String, failed: Bool = false) {
         noteTask?.cancel()
         Motion.run(Motion.ui, fade: true) { note = (text, failed) }

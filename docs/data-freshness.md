@@ -374,11 +374,11 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 | Exit or action | May have changed | Today | Target |
 | --- | --- | --- | --- |
 | Stay on the screen | Merges into staging, the QA tag, the release pull request, by others | Not offered | The heads every minute within the 2 min budget; rows change in place. The step of the cycle follows the clock without a request |
-| "Open release request" / "Create release request", "Open back-merge", a pull request or a shipped release opened on GitHub | The release pull request, a merge, a back-merge | Not offered | `ReleaseStore.opened`: the feed and the Overview's release line are read in full when Dever is in front again |
+| "Open release request" / "Create release request" (or "Create it anyway" before everything is done), "Open back-merge", a pull request or a shipped release opened on GitHub | The release pull request, a merge, a back-merge | Not offered | `ReleaseStore.opened`: the feed and the Overview's release line are read in full when Dever is in front again |
 | Fix / Hotfix / To check on a merge after the QA tag | One pull request's labels | Not offered | Optimistic in `ReleaseStore.classify`, replaced by GitHub's answer, put back on refusal and said under the list. Nothing another screen shows |
 | "Draft the ask in Slack", then "Send" | The project's channel | Not offered | Nothing is posted before "Send" on the message the user read; then one `chat.postMessage`, and the channel's next poll shows it on the project page |
-| Open a ticket of a group and come back | That issue | Not offered | The issue page's own rules; the screen is derived from `IssueStore`, so a move made there shows here |
-| Change the grouping, search what shipped | Nothing remote | Not offered | Derived from what is held; the grouping is kept (`releases.grouping`) |
+| Open a ticket of a tile or of a group and come back | That issue | Not offered | The issue page's own rules; the screen is derived from `IssueStore`, so a move made there shows here |
+| Open a tile, unfold "On board" or "Shipped", change the grouping, search what shipped | Nothing remote | Not offered | Derived from what is held; the grouping is kept (`releases.grouping`). The dates of the week and the percentage tested are the calendar and `IssueStore`'s issues: no request |
 | A failed read | | Not offered | What is held stays; the head says "Read 12 min ago, couldn't refresh" with "Check now". With nothing held yet: the reason and "Try again" |
 
 ### Settings › Agents: worktrees
