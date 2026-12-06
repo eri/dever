@@ -107,7 +107,7 @@ final class ReleaseBoardTests: XCTestCase {
             pull(19, "feat: webhooks", branch: "leo/api-2", date(3, 10)),
         ]
         feed.heads = .init(staging: "s", production: "p", tags: [.init(name: "qa-2026-12-07", sha: "tagged", date: date(7, 8))],
-                           productionAhead: 2)
+                           productionOnly: ["c50", "c51"])
         return (feed, projects)
     }
 
@@ -186,7 +186,7 @@ final class ReleaseBoardTests: XCTestCase {
         // Web is not all tested; API has its go.
         XCTAssertEqual(board.noGo.map(\.project.name), ["Web"])
         XCTAssertEqual(board.noGo.first?.waiting.map(\.identifier), ["WEB-2", "WEB-3"])
-        // The hotfix is on production, production is ahead, nothing merged it back.
+        // The hotfix is on production and staging does not have its merge commit.
         XCTAssertEqual(board.hotfixesOff.map(\.number), [51])
         XCTAssertTrue(board.needsSomeone)
 
@@ -196,6 +196,8 @@ final class ReleaseBoardTests: XCTestCase {
         // Everything classified, the hotfix merged back: nothing left to do.
         if let i = feed.staged.firstIndex(where: { $0.number == 17 }) { feed.staged[i].labels = ["Release-Hotfix"] }
         feed.staged.append(pull(20, "Merge main into staging", branch: "main", date(5, 9)))
+        // A release's own merge commit never reaches staging: it asks for nothing.
+        feed.heads.productionOnly = ["c50"]
         board = ReleaseBoard.board(feed: feed, projects: projects, step: .open)
         XCTAssertTrue(board.lateToClassify.isEmpty)
         XCTAssertTrue(board.hotfixesOff.isEmpty)
@@ -205,7 +207,7 @@ final class ReleaseBoardTests: XCTestCase {
 
         // Production level with staging: no back-merge to ask for, whatever the pull requests say.
         feed.staged.removeAll { $0.number == 20 }
-        feed.heads.productionAhead = 0
+        feed.heads.productionOnly = []
         XCTAssertTrue(ReleaseBoard.board(feed: feed, projects: projects, step: .open).hotfixesOff.isEmpty)
     }
 

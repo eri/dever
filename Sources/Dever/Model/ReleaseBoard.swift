@@ -210,8 +210,10 @@ enum ReleaseBoard {
         /// The QA tags, the latest first.
         var tags: [Tag] = []
         var openRelease: OpenRelease?
-        /// Commits on production that staging does not have.
-        var productionAhead = 0
+        /// The latest commits production has and staging does not. The merge commit of a release
+        /// stays among them for good, so a count says nothing: a hotfix is off staging while its
+        /// own merge commit is in here.
+        var productionOnly: [String] = []
     }
 
     /// What `ReleaseStore` holds of a repository for this screen.
@@ -455,12 +457,10 @@ enum ReleaseBoard {
             .sorted { ($0.project.slack == nil ? 1 : 0, $0.total - $0.tested, $0.project.name) < ($1.project.slack == nil ? 1 : 0, $1.total - $1.tested, $1.project.name) }
         }
 
-        // A hotfix is off staging while production is ahead and nothing merged it back since.
-        if feed.heads.productionAhead > 0 {
-            let backMerged = feed.staged.filter { $0.branch == feed.productionBranch }.map(\.mergedAt).max()
-            board.hotfixesOff = feed.shipped.filter { pull in
-                pull.branch != feed.stagingBranch && (backMerged.map { pull.mergedAt > $0 } ?? true)
-            }
+        // A hotfix is off staging while staging does not have its merge commit.
+        let productionOnly = Set(feed.heads.productionOnly)
+        board.hotfixesOff = feed.shipped.filter { pull in
+            pull.branch != feed.stagingBranch && pull.mergeCommit.map(productionOnly.contains) == true
         }
 
         let production = feed.shipped.sorted { $0.mergedAt > $1.mergedAt }
