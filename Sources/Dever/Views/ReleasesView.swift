@@ -179,7 +179,7 @@ struct ReleasesView: View {
             title("Needs you")
             VStack(spacing: 0) {
                 if !late.isEmpty {
-                    need("arrow.triangle.merge", Text("\(late.count) \(late.count == 1 ? "merge" : "merges") after the QA tag")) { EmptyView() }
+                    need("arrow.triangle.merge", Text("\(late.count) \(late.count == 1 ? "merge" : "merges") after \(board.tag?.words ?? "the QA tag")")) { EmptyView() }
                     ForEach(showsAllLate ? late : Array(late.prefix(3))) { pull in lateLine(pull) }
                     if late.count > 3 { more(late.count, $showsAllLate) }
                 }

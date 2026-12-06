@@ -211,6 +211,17 @@ final class ReleaseBoardTests: XCTestCase {
         XCTAssertTrue(ReleaseBoard.board(feed: feed, projects: projects, step: .open).hotfixesOff.isEmpty)
     }
 
+    func testWithoutAQATagTheLastStagingBuildStandsIn() {
+        var (feed, projects) = scene()
+        // The build's tag is the merge commit of pull request 12; its commit is dated before the merge.
+        feed.heads.tags = [.init(name: "2.5.0-staging.14", sha: "tagged", date: date(3, 10, 59))]
+        let board = ReleaseBoard.board(feed: feed, projects: projects, step: .qa)
+        XCTAssertEqual(board.tag?.isQA, false)
+        XCTAssertFalse(board.afterTag.contains { $0.number == 12 })
+        XCTAssertEqual(board.lateTitle, "After the last staging build")
+        XCTAssertEqual(ReleaseBoard.Tag(name: "qa-2026-12-07", sha: "s", date: date(7, 8)).words, "the QA tag")
+    }
+
     func testAKindIsOneLabelAmongThePullRequestsOwn() {
         XCTAssertEqual(ReleaseBoard.Kind.of(["bug", "Release-To-Check"]), .toCheck)
         XCTAssertNil(ReleaseBoard.Kind.of(["bug"]))

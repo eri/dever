@@ -39,7 +39,7 @@ extension GitHubClient {
         return ["owner": parts.first ?? "", "name": parts.count > 1 ? parts[1] : ""]
     }
 
-    /// The two branches' heads, the commits only production has, the latest QA tags and
+    /// The two branches' heads, the commits only production has, the last staging build, the latest QA tags and
     /// the open release pull request: what tells whether anything moved.
     func releaseHeads(_ repo: String, staging: String, production: String, tagPrefix: String) async throws -> ReleaseBoard.Heads {
         struct Answer: Decodable {
@@ -55,6 +55,11 @@ extension GitHubClient {
                 struct Branch: Decodable { var target: Target?; var compare: Comparison? }
                 struct Tags: Decodable { struct Node: Decodable { var name: String; var target: Target? }; var nodes: [Node] }
                 struct Open: Decodable { struct Node: Decodable { var number: Int; var url: String }; var nodes: [Node] }
+                struct Builds: Decodable {
+                    struct Node: Decodable { var tagName: String; var isPrerelease: Bool; var isDraft: Bool; var tagCommit: Target? }
+                    var nodes: [Node]
+                }
+                var builds: Builds?
                 var staging: Branch?
                 var production: Branch?
                 var tags: Tags?
@@ -76,6 +81,7 @@ extension GitHubClient {
             tags: refs(refPrefix: "refs/tags/", query: $prefix, first: 5, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
               nodes { name target { oid ... on Commit { committedDate } ... on Tag { target { oid ... on Commit { committedDate } } } } } }
             open: pullRequests(baseRefName: $productionName, headRefName: $stagingName, states: OPEN, first: 1) { nodes { number url } }
+            builds: releases(first: 3, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { tagName isPrerelease isDraft tagCommit { oid committedDate } } }
           } }
         """, variables: variables, as: Answer.self)
         guard let r = answer.repository else { throw AppError.message("GitHub: \(repo) not found, or this account cannot see it") }
@@ -88,6 +94,12 @@ extension GitHubClient {
             let date = (target.target?.committedDate ?? target.committedDate).flatMap(Self.isoDate)
             guard let sha, let date else { return nil }
             return ReleaseBoard.Tag(name: node.name, sha: sha, date: date)
+        }
+        // No tag from QA: the last staging build (a published prerelease) says how far staging was
+        // deployed, the nearest thing to "tested up to" a repository without the tag can tell.
+        if heads.tags.isEmpty, let build = r.builds?.nodes.first(where: { $0.isPrerelease && !$0.isDraft }),
+           let sha = build.tagCommit?.oid, let date = build.tagCommit?.committedDate.flatMap(Self.isoDate) {
+            heads.tags = [.init(name: build.tagName, sha: sha, date: date)]
         }
         if let open = r.open?.nodes.first, let url = URL(string: open.url) { heads.openRelease = .init(number: open.number, url: url) }
         return heads

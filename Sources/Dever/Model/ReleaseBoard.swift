@@ -191,6 +191,12 @@ enum ReleaseBoard {
         /// The tagged commit and its date.
         var sha: String
         var date: Date
+
+        /// A tag QA put by hand; otherwise the last staging build (a prerelease), which stands
+        /// in for it where a team tags nothing.
+        var isQA: Bool { name.hasPrefix(ReleaseBoard.qaTagPrefix) }
+        /// How a merge that came after it is said: "2 merges after the QA tag".
+        var words: String { isQA ? "the QA tag" : "the last staging build" }
     }
 
     struct Version: Equatable {
@@ -207,7 +213,7 @@ enum ReleaseBoard {
     struct Heads: Equatable {
         var staging: String?
         var production: String?
-        /// The QA tags, the latest first.
+        /// The QA tags, the latest first; where there is none, the last staging build.
         var tags: [Tag] = []
         var openRelease: OpenRelease?
         /// The latest commits production has and staging does not. The merge commit of a release
@@ -373,6 +379,8 @@ enum ReleaseBoard {
         var ticketless: [Pull] = []
         var noGo: [NoGo] = []
         /// Hotfixes merged into production that staging does not have.
+        /// The Test state group of what merged after the tag.
+        var lateTitle: String { "After \(tag?.words ?? "the QA tag")" }
         var hotfixesOff: [Pull] = []
         var shipped: [Shipped] = []
 
@@ -406,7 +414,7 @@ enum ReleaseBoard {
             case .state:
                 let known = tickets.filter { $0.project != nil }
                 let parts: [(String, String, [Ticket])] = [
-                    ("late", "After the QA tag", known.filter(\.afterTag)),
+                    ("late", lateTitle, known.filter(\.afterTag)),
                     ("totest", "To test", known.filter { !$0.afterTag && !$0.tested }),
                     ("tested", "Tested", known.filter(\.tested)),
                     ("outside", "Outside a project", outside),

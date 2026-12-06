@@ -18,7 +18,7 @@ import Foundation
 /// The Releases screen reads the same store (`feed`, `refreshFeed`): what is on staging, the QA
 /// tag, the last production releases.
 /// - Reads: the line above (for the branches), then the heads (one GraphQL query under two
-///   kilobytes: both branches' head commits, the last commits only production has, the QA tags,
+///   kilobytes: both branches' head commits, the last commits only production has, the QA tags (or the last staging build),
 ///   the open release pull request). Only when a head moved, or every ten minutes: one query of
 ///   about 50 kB (the 100 pull requests merged into staging that changed last, 30 merged into
 ///   production, 50 published versions), laid over what is held by number. The first read walks
