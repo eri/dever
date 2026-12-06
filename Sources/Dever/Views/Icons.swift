@@ -179,6 +179,11 @@ enum Glyph: String, CaseIterable {
     case local = "lock"
     case appearance = "paintpalette"
     case offline = "wifi.slash"
+    // The release week
+    case freeze = "snowflake"
+    case approve = "hand.thumbsup"
+    case ship = "paperplane"
+    case release = "tag"
 
     var symbol: String { rawValue }
 
@@ -221,6 +226,10 @@ enum Glyph: String, CaseIterable {
         case .local: "Stays local"
         case .appearance: "Appearance"
         case .offline: "Offline"
+        case .freeze: "Stop merging"
+        case .approve: "Go"
+        case .ship: "Production"
+        case .release: "Release"
         }
     }
 }

@@ -120,7 +120,7 @@ struct ReleasesView: View {
                         Link(destination: url) {
                             HStack(spacing: 5) {
                                 Text(path.requestOpen ? "Open release request" : "Create release request")
-                                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+                                Image(systemName: Glyph.openElsewhere.symbol).font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
                             }
                         }
                         .buttonStyle(PrimaryButton())
@@ -166,41 +166,48 @@ struct ReleasesView: View {
                 let span = geo.size.width * 0.75
                 ZStack(alignment: .leading) {
                     Capsule().fill(Soot.ink.opacity(0.12)).frame(width: span, height: 3)
-                    Capsule().fill(Soot.lime).frame(width: max(0, span * fraction), height: 3)
+                    Capsule().fill(Soot.ink).frame(width: max(0, span * fraction), height: 3)
                 }
-                .offset(x: 12, y: 10.5)
+                .offset(x: 14, y: 12.5)
             }
             .accessibilityHidden(true)
         }
         .motion(Motion.ui, value: fraction)
     }
 
-    /// A date's mark: a green check once passed (success, never lime), lime for the stretch the
-    /// week is in (where to act), an outline ahead.
+    /// A date's mark, 28 pt like the steps' marks: passed is the done state; the stretch the
+    /// week is in is filled in the ink (started, no verdict: never lime, which is for actions);
+    /// ahead is an outline. Glyphs are drawn at the labels' size and weight so they read at 1x.
     private func dot(_ date: ReleaseCycle.Milestone, current: Bool) -> some View {
-        ZStack {
-            Circle().fill(Soot.ground)
-            if current {
-                Circle().fill(Soot.lime)
-                Image(systemName: symbol(date.kind)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.limeInk)
-            } else if date.passed {
-                Circle().fill(Theme.positive.opacity(0.16))
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.positive)
+        Group {
+            if date.passed && !current {
+                StatusMark(.done, size: .large).background(Circle().fill(Soot.ground).padding(4))
             } else {
-                Circle().strokeBorder(Soot.edge.opacity(0.7))
-                Image(systemName: symbol(date.kind)).font(.system(size: 11, weight: .medium)).foregroundStyle(Soot.muted)
+                stage(glyph(date.kind), filled: current)
             }
         }
-        .frame(width: 24, height: 24)
+        .frame(width: 28, height: 28)
         .accessibilityHidden(true)
     }
 
-    private func symbol(_ kind: ReleaseCycle.Milestone.Kind) -> String {
+    /// A stage of the release: its object glyph in a 28 pt circle, filled while it is the one
+    /// under way, outlined otherwise.
+    private func stage(_ glyph: Glyph, filled: Bool) -> some View {
+        ZStack {
+            Circle().fill(filled ? Soot.ink : Soot.ground)
+            if !filled { Circle().strokeBorder(Soot.edge, lineWidth: 1.5) }
+            Image(systemName: glyph.symbol).font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(filled ? Soot.ground : Soot.muted)
+        }
+        .frame(width: 28, height: 28)
+    }
+
+    private func glyph(_ kind: ReleaseCycle.Milestone.Kind) -> Glyph {
         switch kind {
-        case .freeze: "snowflake"
-        case .testing: "checklist"
-        case .go: "hand.thumbsup"
-        case .production: "paperplane"
+        case .freeze: .freeze
+        case .testing: .staging
+        case .go: .approve
+        case .production: .ship
         }
     }
 
@@ -281,33 +288,27 @@ struct ReleasesView: View {
         .accessibilityLabel("Step \(number), \(step.state == .done ? "done" : step.state == .now ? "to do now" : "ahead"): \(step.title)")
     }
 
-    /// Done: a green check. To do now: the step's glyph on lime. Ahead: the glyph, outlined.
+    /// Done: the done state. To do now: the step's glyph, filled in the ink. Ahead: the glyph, outlined.
     private func mark(_ step: ReleaseBoard.Path.Step, number: Int) -> some View {
-        ZStack {
+        Group {
             switch step.state {
-            case .done:
-                Circle().fill(Theme.positive.opacity(0.16))
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.positive)
-            case .now:
-                Circle().fill(Soot.lime)
-                Image(systemName: glyph(step.kind)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Soot.limeInk)
-            case .ahead:
-                Circle().strokeBorder(Soot.edge.opacity(0.6))
-                Image(systemName: glyph(step.kind)).font(.system(size: 12, weight: .medium)).foregroundStyle(Soot.muted)
+            case .done: StatusMark(.done, size: .large).background(Circle().fill(Soot.ground).padding(4))
+            case .now: stage(glyph(step.kind), filled: true)
+            case .ahead: stage(glyph(step.kind), filled: false)
             }
         }
         .frame(width: 28, height: 28)
         .accessibilityHidden(true)
     }
 
-    private func glyph(_ kind: ReleaseBoard.Path.Kind) -> String {
+    private func glyph(_ kind: ReleaseBoard.Path.Kind) -> Glyph {
         switch kind {
-        case .freeze: "snowflake"
-        case .qa: "tag"
-        case .classify: "arrow.triangle.merge"
-        case .go: "hand.thumbsup"
-        case .backMerge: "arrow.uturn.backward"
-        case .request: "paperplane"
+        case .freeze: .freeze
+        case .qa: .release
+        case .classify: .merged
+        case .go: .approve
+        case .backMerge: .pullRequest
+        case .request: .ship
         }
     }
 
@@ -520,7 +521,7 @@ struct ReleasesView: View {
                 Text(name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Soot.ink)
                 Text(verbatim: "· \(detail)").font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit().lineLimit(1)
                 Spacer(minLength: 12)
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
+                Image(systemName: Glyph.disclose.symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                     .rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -551,7 +552,7 @@ struct ReleasesView: View {
                 case .none:
                     if group.id == "none" { Text("Link to a ticket").font(.system(size: 12)).foregroundStyle(Soot.muted) }
                 }
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
+                Image(systemName: Glyph.disclose.symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                     .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -590,7 +591,7 @@ struct ReleasesView: View {
             ForEach(all ? group.pulls : Array(group.pulls.prefix(8))) { pull in
                 Link(destination: pull.url) {
                     line(id: "#\(pull.number)", text: PullTitle.split(pull.title).title) {
-                        Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted).accessibilityHidden(true)
+                        Image(systemName: Glyph.openElsewhere.symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted).accessibilityHidden(true)
                     }
                 }
                 .buttonStyle(RowButton(lift: .ground, radius: 8)).padding(.horizontal, -8)
@@ -690,7 +691,7 @@ struct ReleasesView: View {
                 if let detail {
                     Text(verbatim: detail).font(.system(size: 13)).foregroundStyle(match == nil ? Soot.muted : Soot.ink).monospacedDigit().lineLimit(1)
                 }
-                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted).accessibilityHidden(true)
+                Image(systemName: Glyph.openElsewhere.symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted).accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8).frame(minHeight: 44)
@@ -703,7 +704,7 @@ struct ReleasesView: View {
 
     private var searchField: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Soot.muted).accessibilityHidden(true)
+            Image(systemName: Glyph.search.symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(Soot.muted).accessibilityHidden(true)
             TextField("Ticket or project", text: $search, prompt: Text("Ticket or project").foregroundStyle(Soot.muted))
                 .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Soot.ink)
                 .focused($searching)

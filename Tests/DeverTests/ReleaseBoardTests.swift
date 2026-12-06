@@ -275,7 +275,7 @@ final class ReleaseBoardTests: XCTestCase {
         XCTAssertEqual(ReleaseCycle.standing(monday, tested: 24, total: 34, calendar: calendar), "Testing, 71 % done")
         XCTAssertEqual(ReleaseCycle.standing(monday, tested: 0, total: 0, calendar: calendar), "Testing in progress")
         let friday = ReleaseCycle.moment(at: date(4, 13), calendar: calendar)
-        XCTAssertEqual(ReleaseCycle.standing(friday, tested: 0, total: 0, calendar: calendar), "Frozen, testing starts Mon")
+        XCTAssertEqual(ReleaseCycle.standing(friday, tested: 0, total: 0, calendar: calendar), "Frozen, testing starts Monday")
         // 100 is kept for when everything is tested.
         XCTAssertEqual(ReleaseCycle.percent(199, 200), 99)
         XCTAssertEqual(ReleaseCycle.percent(5, 5), 100)

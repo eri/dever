@@ -103,6 +103,12 @@ enum ReleaseCycle {
         return "\(Int((s / 86_400).rounded(.down))) days left"
     }
 
+    /// "Monday", or "Friday 12:00": a day said in full, for a sentence.
+    static func weekday(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return format(date, parts.hour == 0 && parts.minute == 0 ? "EEEE" : "EEEE HH:mm", calendar)
+    }
+
     /// "Release of Wed 9 Dec".
     static func title(_ moment: Moment, calendar: Calendar = .current) -> String {
         "Release of \(day(moment.production, calendar: calendar))"
@@ -697,7 +703,7 @@ extension ReleaseCycle {
     static func standing(_ moment: Moment, tested: Int, total: Int, calendar: Calendar = .current) -> String {
         switch moment.step {
         case .open: "Open for merges"
-        case .frozen: "Frozen, testing starts \(point(moment.qaStart, calendar: calendar))"
+        case .frozen: "Frozen, testing starts \(weekday(moment.qaStart, calendar: calendar))"
         case .qa: total > 0 ? "Testing, \(percent(tested, total)) % done" : "Testing in progress"
         case .go: total > 0 && tested < total ? "Waiting for the go, \(percent(tested, total)) % tested" : "Waiting for the go"
         case .production: "Production day"

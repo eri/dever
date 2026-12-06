@@ -106,7 +106,12 @@ Pull request `arrow.triangle.pull` · Merged `arrow.triangle.merge` · Branch
 `arrow.triangle.branch` · Staging `testtube.2` · Preview `globe` · Channel `number` · Mention
 `at` · Intelligence `sparkles` · Due date `calendar` · Unassigned
 `person.crop.circle.badge.questionmark` · On this Mac `laptopcomputer` · Stays local `lock` ·
-Appearance `paintpalette` · Offline `wifi.slash`.
+Appearance `paintpalette` · Offline `wifi.slash` · Stop merging `snowflake` · Go
+`hand.thumbsup` · Production `paperplane` · Release `tag`.
+
+On the Releases screen a stage is its glyph in a 28 pt circle: outlined ahead, filled in the ink
+while it is under way (started, never lime), and the done mark once passed, backed by the ground so
+the track line never shows through the tick.
 
 ## What changed, by screen
 
