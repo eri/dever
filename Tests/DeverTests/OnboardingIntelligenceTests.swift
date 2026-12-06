@@ -41,6 +41,15 @@ final class OnboardingIntelligenceTests: XCTestCase {
         // What each costs, on its own row.
         XCTAssertTrue(local.cost?.text.contains("GB") == true)
         XCTAssertTrue(apple.cost?.text.contains("nothing to download") == true)
+        // The two models are not equal, and each row says so.
+        XCTAssertEqual(local.quality, OnboardingIntelligence.localQuality)
+        XCTAssertEqual(apple.quality, OnboardingIntelligence.appleQuality)
+        XCTAssertTrue(apple.spoken.contains("Less accurate"))
+        // A maker's name beside the download read as "your data goes there".
+        XCTAssertFalse(local.title.contains(LocalModel.maker))
+        XCTAssertTrue(local.cost?.text.contains("offline") == true)
+        XCTAssertFalse(LocalModelOutlook.source.contains(LocalModel.maker))
+        XCTAssertTrue(LocalModelOutlook.acknowledgement.contains(LocalModel.maker), "the maker is still credited, with the licence")
         XCTAssertTrue(apple.spoken.contains("not Long issues"))
         // Without the download offered, the Apple row is a plain switch.
         XCTAssertTrue(I.option(.apple, localOffered: false, recommended: true).uses.isEmpty)

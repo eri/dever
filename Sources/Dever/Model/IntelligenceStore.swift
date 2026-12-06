@@ -105,7 +105,9 @@ enum LocalModelOutlook {
     /// What the user is told before the download (local-model-benchmark.md, section 7): what it
     /// is and where it comes from, its size, its memory, its power, and that it goes at will.
     static var source: String {
-        "\(LocalModel.name) by \(LocalModel.maker) · \(size(LocalModel.size))"
+        // Not "by Google": beside a download it reads as "your data goes to Google". The maker
+        // is credited in `acknowledgement`, with the licence.
+        "\(LocalModel.name) · open model · \(size(LocalModel.size))"
     }
     /// The licence the weights are published under (local-model-benchmark.md, section 2).
     static let acknowledgement = "Gemma 4 is made by Google and published under the Apache 2.0 licence."
@@ -134,7 +136,7 @@ enum LocalModelOutlook {
         case .damaged:
             return ("The download was damaged", "A file did not match the published one and was deleted.")
         case .installed:
-            return ("\(LocalModel.name) by \(LocalModel.maker) · installed", "Uses about 4.5 GB of memory while it writes; idle, nothing. \(size(LocalModel.size)) on disk.")
+            return ("\(LocalModel.name) · installed", "Uses about 4.5 GB of memory while it writes; idle, nothing. \(size(LocalModel.size)) on disk.")
         }
     }
 

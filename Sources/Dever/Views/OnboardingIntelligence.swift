@@ -64,18 +64,22 @@ enum OnboardingIntelligence {
 
         let title: String
         let tag: String?
+        /// How well it does the job next to the other model, in a few words: the two are not
+        /// equal, and the choice is not only one of download size (local-model-benchmark.md, section 1).
+        var quality: String? = nil
         let uses: [Use]
         let cost: (symbol: String, text: String)?
         let detail: String?
 
         static func == (a: Option, b: Option) -> Bool {
-            a.title == b.title && a.tag == b.tag && a.uses == b.uses && a.detail == b.detail
+            a.title == b.title && a.tag == b.tag && a.quality == b.quality && a.uses == b.uses && a.detail == b.detail
                 && a.cost?.symbol == b.cost?.symbol && a.cost?.text == b.cost?.text
         }
 
         /// The row as VoiceOver reads it, in one sentence.
         var spoken: String {
             var parts = [title]
+            if let quality { parts.append(quality) }
             if !uses.isEmpty {
                 let done = uses.filter(\.included).map(\.name)
                 let left = uses.filter { !$0.included }.map(\.name)
@@ -87,6 +91,11 @@ enum OnboardingIntelligence {
         }
     }
 
+    /// What the benchmark found, in the user's terms: Gemma 4 E4B was fully useful in 22 cases of
+    /// 31 and stated something false in 2; Apple's model in 4 and 9.
+    static let localQuality = "The more accurate of the two"
+    static let appleQuality = "Less accurate, it can get details wrong"
+
     /// The uses the rows compare, in the order the lead names them.
     static func uses(local: Bool) -> [Option.Use] {
         [.init(name: "Messages", included: true), .init(name: "Failed pipelines", included: true),
@@ -97,10 +106,12 @@ enum OnboardingIntelligence {
         let tag = recommended && answer != .none ? "Recommended" : nil
         switch answer {
         case .local:
-            return Option(title: "Gemma 4, by \(LocalModel.maker)", tag: tag, uses: uses(local: true),
-                          cost: ("arrow.down.circle", "\(LocalModelOutlook.size(LocalModel.size)) download, in the background"), detail: nil)
+            // The model's name alone: "by Google" beside it read as "your data goes to Google".
+            // It is a file on the Mac; its maker is credited in Settings, with its licence.
+            return Option(title: "Gemma 4", tag: tag, quality: localQuality, uses: uses(local: true),
+                          cost: ("arrow.down.circle", "\(LocalModelOutlook.size(LocalModel.size)) downloaded once, then works offline"), detail: nil)
         case .apple where localOffered:
-            return Option(title: "Apple Intelligence", tag: tag, uses: uses(local: false),
+            return Option(title: "Apple Intelligence", tag: tag, quality: appleQuality, uses: uses(local: false),
                           cost: ("checkmark.circle", "Built into macOS, nothing to download"), detail: nil)
         case .apple:
             return Option(title: "Turn it on", tag: tag, uses: [], cost: nil, detail: onDetail)
@@ -201,6 +212,10 @@ struct IntelligenceControls: View {
                         if let tag = option.tag {
                             Text(tag).font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.lime)
                         }
+                    }
+                    if let quality = option.quality {
+                        Text(quality).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if !option.uses.isEmpty {
                         HStack(spacing: 12) {
