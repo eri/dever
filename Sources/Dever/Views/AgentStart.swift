@@ -221,41 +221,36 @@ struct AgentStartMenu: View {
     private func set(_ value: Bool) { Motion.run(Motion.ui, fade: true) { open = value } }
 
     private var menu: some View {
-        MenuPanel(width: 300, label: "\(title) a coding agent") {
-            switch choice {
-            case .unset:
-                MenuPanelHead(title: "Which agent do you use?", detail: "One click from now on; Settings changes it")
-            case .ask:
-                MenuPanelHead(title: "\(title)…", detail: branch.map { "A worktree on \($0)" } ?? "Linear gives no branch for this issue")
-            case .tool, .mostLeft:
-                MenuPanelHead(title: "Another agent, this time", detail: branch.map { "A worktree on \($0)" } ?? "Linear gives no branch for this issue")
+        // Few words: the agents by name, and a second line only for what changes the choice.
+        MenuPanel(width: 220, label: "\(title) a coding agent") {
+            if branch == nil {
+                MenuPanelHead(title: "No branch in Linear for this issue")
+            } else if choice == .unset {
+                MenuPanelHead(title: "Which agent do you use?")
             }
             ForEach(listed) { tool in
-                MenuPanelRow(agent: tool, title: tool.label,
-                             detail: usage.entries[tool]?.usage.map { $0.short(at: Date()) }
-                                 ?? "\(AgentPreferences.surface(tool).label) · brief filled in, not sent") {
+                MenuPanelRow(agent: tool, title: tool.label, detail: shortage(tool)) {
                     if choice == .unset { preferred = AgentChoice.tool(tool).stored }
                     start(tool)
                 }
                 .disabled(!ready)
             }
             if choice == .unset {
-                MenuPanelRow(symbol: "questionmark", title: "Ask me each time", detail: "This menu, at every start") {
+                MenuPanelRow(symbol: "questionmark", title: "Ask me each time") {
                     preferred = AgentChoice.ask.stored
                 }
             }
             if repositories.count > 1 {
                 MenuPanelDivider()
                 ForEach(repositories, id: \.self) { name in
-                    MenuPanelRow(symbol: name == repository ? "checkmark" : "shippingbox", title: name,
-                                 detail: name == repository ? "The agent opens here" : nil) {
+                    MenuPanelRow(symbol: name == repository ? "checkmark" : "shippingbox", title: name) {
                         chosenRepository = name
                         UserDefaults.standard.set(name, forKey: repositoryKey)
                     }
                 }
             }
             MenuPanelDivider()
-            MenuPanelRow(symbol: "gearshape", title: "Agent settings", detail: "Your agent, where it opens, your clones") {
+            MenuPanelRow(symbol: "gearshape", title: "Agent settings") {
                 set(false)
                 openSettings()
                 // Settings listens once it is on screen.
@@ -264,6 +259,14 @@ struct AgentStartMenu: View {
                 }
             }
         }
+    }
+
+    /// Under an agent's name, only when its plan is nearly spent or spent: "12% left", "Limit reached".
+    private func shortage(_ tool: AgentTool) -> String? {
+        let now = Date()
+        guard let reading = usage.entries[tool]?.usage, reading.tight(at: now) else { return nil }
+        if reading.limitReached { return "Limit reached" }
+        return reading.live(at: now).first.map { "\($0.leftPercent)% left" }
     }
 
     private func start(_ tool: AgentTool) {
