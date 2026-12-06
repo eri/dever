@@ -87,17 +87,20 @@ final class OnboardingIntelligenceTests: XCTestCase {
 
     func testTheWayPastAStageSaysWhatItDoes() {
         // One word asked, or "not now" among the answers: no second way out.
-        XCTAssertEqual(Stage.name.wayOut, .none)
-        XCTAssertEqual(Stage.intelligence.wayOut, .none)
+        XCTAssertEqual(Stage.name.wayOut(toolsConnected: false), .none)
+        XCTAssertEqual(Stage.intelligence.wayOut(toolsConnected: true), .none)
         // A stage with a default goes on to the next one.
-        XCTAssertEqual(Stage.repositories.wayOut, .skip)
-        XCTAssertEqual(Stage.channels.wayOut, .skip)
+        XCTAssertEqual(Stage.repositories.wayOut(toolsConnected: true), .skip)
+        XCTAssertEqual(Stage.channels.wayOut(toolsConnected: true), .skip)
         // Leaving onboarding is said as such, never as "skip": without tools, and at the end.
         for stage in [Stage.connect, .project] {
-            guard case .leave(let title, let hint) = stage.wayOut else { return XCTFail("\(stage) closes onboarding") }
+            guard case .leave(let title, let hint) = stage.wayOut(toolsConnected: false) else { return XCTFail("\(stage) closes onboarding") }
             XCTAssertFalse(title.lowercased().contains("skip"))
             XCTAssertTrue(hint.hasPrefix("Open Dever"))
         }
+        // With the tools connected there is nothing to set up later: "Continue" stands alone.
+        XCTAssertEqual(Stage.connect.wayOut(toolsConnected: true), .none)
+        XCTAssertNotEqual(Stage.project.wayOut(toolsConnected: true), .none, "the last stage always has its way to open Dever")
     }
 
     func testAnUnsupportedMacHasNeitherTheStageNorItsMark() {

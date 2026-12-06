@@ -54,11 +54,14 @@ struct OnboardingView: View {
             case leave(title: String, hint: String)
         }
 
-        var wayOut: WayOut {
+        /// `toolsConnected`: Slack and Linear are, so the Connect stage's own "Continue" is open.
+        func wayOut(toolsConnected: Bool) -> WayOut {
             switch self {
             case .name: .none
-            // Nothing after this stage can be set up without the tools.
-            case .connect: .leave(title: "Set up later", hint: "Open Dever now; connect your tools in Settings.")
+            // Nothing after this stage can be set up without the tools: while they are missing
+            // "Continue" is closed and this is the way on. Once connected there is nothing left
+            // to set up later, and "Continue" is the only word.
+            case .connect: toolsConnected ? .none : .leave(title: "Set up later", hint: "Open Dever now; connect your tools in Settings.")
             case .repositories, .channels: .skip
             // "Not now" is one of the stage's answers.
             case .intelligence: .none
@@ -139,7 +142,7 @@ struct OnboardingView: View {
                     }
                     // The quiet way past the stage, where it has one: same place, words that say
                     // what it does.
-                    switch shown.wayOut {
+                    switch shown.wayOut(toolsConnected: app.slack != nil && app.linear != nil) {
                     case .none: EmptyView()
                     case .skip:
                         SkipButton(title: "Skip for now", hint: "Leave this as it is; change it later in Settings.") {
