@@ -89,14 +89,23 @@ enum MessageSummary {
     /// The kinds that call for someone: shown in ink, the others muted.
     static let pressing: Set<String> = ["Request", "Question", "Problem"]
 
-    static func instructions(_ input: Input) -> String {
-        """
+    /// `local`: worded for Gemma (see `AnswerShape.messageSummary`), which took polite asks for
+    /// news; Apple's model keeps the wording it already gets right.
+    static func instructions(_ input: Input, local: Bool = false) -> String {
+        let base = """
         You shorten one message from a team chat for someone who has not read the channel.
         Give its point in one short full sentence of at most 14 words, in \(input.language) whatever language the message is in, then say what kind of message it is. The sentence must stand on its own: name who or what it is about (the feature, the ticket, the person), then what is asked, wrong, decided or announced. Use as few words as the point needs.
         Do not list what the message lists: give the outcome. Keep names, numbers and ticket identifiers exactly as written. Use only what the message says, and do not make a statement stronger than the message does. No greeting, no opinion, no "this message", no formatting marks.
         The kind says what the message expects of its readers. Request: someone is asked to do, send, check, fix or decide something. Question: an answer or an opinion is asked for. Problem: a bug, a failure, a delay or a risk is reported, without asking anyone in particular. Update: the rest, such as progress, news, a decision, a welcome. A reported bug, failure, delay or risk is a Problem, never an Update.
         The sentence says what the message says, in its own terms: name the bug, the delay or the request itself, never a general phrase about it.
         """
+        guard local else { return base }
+        return base
+            .replacingOccurrences(of: "Request: someone is asked to do, send, check, fix or decide something.",
+                                  with: "Request: someone is asked to do, send, check, fix, look at or decide something, however politely or indirectly: a wish addressed to someone and a task assigned to someone are Requests.")
+            .replacingOccurrences(of: "A reported bug, failure, delay or risk is a Problem, never an Update.",
+                                  with: "A reported bug, failure, delay or risk is a Problem, never an Update. A message that asks anything of anyone is never an Update.")
+            + "\nWhen the message asks something of someone, the sentence says who asks whom to do what, starting with the author's name, and names the feature or ticket the ask is about."
     }
 
     /// The model's answer as shown, or nil when it is not worth the place of the original:
@@ -128,7 +137,7 @@ enum MessageSummary {
     static func write(_ input: Input, with intelligence: Intelligence = .shared) async throws -> GeneratedText {
         if IntelligenceStatus.snapshotOverride != nil { return sample }
         return try await intelligence.perform(.background, for: .messageSummary) { model in
-            let instructions = instructions(input)
+            let instructions = instructions(input, local: model.isLocal)
             let room = TextBudget.room(contextSize: model.contextSize, instructions: await model.tokenCount(instructions), reserve: 200)
             var prompt = "\(input.author): \(input.text)"
             let tokens = await model.tokenCount(prompt)

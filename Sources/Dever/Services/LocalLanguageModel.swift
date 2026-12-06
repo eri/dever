@@ -56,10 +56,13 @@ struct AnswerShape: Sendable {
         return data.flatMap { String(data: $0, encoding: .utf8) }.map { String($0.dropFirst().dropLast()) } ?? "\"\""
     }
 
-    /// The system model's `MessageSummaryShape`, in the same words.
+    /// The system model's `MessageSummaryShape`, reworded for Gemma, which filed polite asks
+    /// ("would be great if you could") and assigned tickets as Update: the kind is decided first,
+    /// a request is one however it is put, and its sentence says who asks whom. Apple's model
+    /// already got these right and invents ticket numbers with this wording, so it keeps its own.
     static let messageSummary = AnswerShape(fields: [
-        Field(name: "summary", kind: .string, description: "The point of the message in one short full sentence of at most 14 words, understandable by someone who has not read the channel: who or what it is about, and what is asked, wrong, decided or announced"),
-        Field(name: "kind", kind: .oneOf(MessageSummary.kinds), description: "Request: the author asks someone to do, send, check, fix or decide something. Question: the author asks for an answer or an opinion. Problem: a bug, a failure, a delay or a risk is reported and no one in particular is asked. Update: only when nothing is asked and no bug, failure, delay or risk is reported, such as progress, news, a decision, a welcome"),
+        Field(name: "kind", kind: .oneOf(MessageSummary.kinds), description: "Request: the author asks someone to do, send, check, fix, look at or decide something, however politely or indirectly it is put (a wish, a 'would be great if you could', a task assigned to someone). Question: the author asks for an answer or an opinion. Problem: a bug, a failure, a delay or a risk is reported and no one in particular is asked. Update: only when nothing at all is asked of anyone and no bug, failure, delay or risk is reported, such as progress, news, a decision, a welcome"),
+        Field(name: "summary", kind: .string, description: "The point of the message in one short full sentence of at most 14 words, understandable by someone who has not read the channel. When the message asks something of someone, the sentence says who asks whom to do what, starting with the author's name, and names the feature or ticket the ask is about. Otherwise it names who or what it is about, then what is wrong, decided or announced"),
     ])
 
     /// The benchmark's issue summary (job f), in its words.
@@ -101,6 +104,8 @@ final class LocalLanguageModel: LanguageModel, @unchecked Sendable {
     }
 
     var availability: IntelligenceAvailability { location() == nil ? .unsupported : .available }
+
+    var isLocal: Bool { true }
 
     var contextSize: Int { Self.contextLimit }
 

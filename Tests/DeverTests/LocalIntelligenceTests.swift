@@ -74,6 +74,50 @@ final class MessageSummaryRouteTests: XCTestCase {
     }
 }
 
+/// Keeps the instructions it was given.
+private final class InstructionsModel: LanguageModel, @unchecked Sendable {
+    let isLocal: Bool
+    var instructions = ""
+    init(isLocal: Bool) { self.isLocal = isLocal }
+    var availability: IntelligenceAvailability { .available }
+    var contextSize: Int { 4096 }
+    func tokenCount(_ text: String) async -> Int { TextBudget.estimate(text) }
+    func respond(instructions: String, prompt: String, maximumTokens: Int?) async throws -> String { "" }
+    func summarise(instructions: String, prompt: String) async throws -> MessageSummaryAnswer {
+        self.instructions = instructions
+        return MessageSummaryAnswer(kind: "Request", summary: "Noor asks Sam to look at APP-640 before Friday.")
+    }
+    func explainFailure(instructions: String, prompt: String) async throws -> FailureAnswer {
+        FailureAnswer(stated: false, line: "", sentence: "")
+    }
+}
+
+final class MessageSummaryWordingTests: XCTestCase {
+    private let input = MessageSummary.Input(author: "Noor", text: String(repeating: "Would be great if you could look at APP-640. ", count: 8), language: "English")
+
+    /// Gemma took polite asks and assigned tickets for news; its instructions say otherwise.
+    func testGemmaIsToldAPoliteAskIsARequest() async throws {
+        let gemma = InstructionsModel(isLocal: true)
+        _ = try await MessageSummary.write(input, with: Intelligence(model: NamedModel(name: "x", availability: .off), local: gemma))
+        XCTAssertTrue(gemma.instructions.contains("however politely or indirectly"))
+        XCTAssertTrue(gemma.instructions.contains("never an Update"))
+        XCTAssertTrue(gemma.instructions.contains("who asks whom"))
+    }
+
+    /// Apple's model already filed them right, and invents ticket numbers with the new wording.
+    func testAppleKeepsItsWording() async throws {
+        let apple = InstructionsModel(isLocal: false)
+        _ = try await MessageSummary.write(input, with: Intelligence(model: apple, local: nil))
+        XCTAssertEqual(apple.instructions, MessageSummary.instructions(input))
+        XCTAssertFalse(apple.instructions.contains("who asks whom"))
+    }
+
+    /// Gemma decides the kind before it writes the sentence.
+    func testGemmaDecidesTheKindFirst() {
+        XCTAssertEqual(AnswerShape.messageSummary.fields.map(\.name), ["kind", "summary"])
+    }
+}
+
 final class AnswerShapeTests: XCTestCase {
     func testSchemaIsJSONWithEveryFieldRequiredInOrder() throws {
         let schema = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(AnswerShape.failure.schema.utf8)) as? [String: Any])
@@ -226,7 +270,7 @@ final class RealLocalModelTests: XCTestCase {
         let model = try model()
         let message = "Hi all, quick one before the freeze. The export to CSV on the invoices page drops every row after the 500th since yesterday's release (ticket BIL-482). Finance needs the full November export by Thursday noon for the audit. @Marc can you look at it today and tell me if a hotfix is realistic, or if we should send them the file by hand?"
         let start = Date()
-        let summary = try await model.summarise(instructions: MessageSummary.instructions(.init(author: "Lina", text: message, language: "English")),
+        let summary = try await model.summarise(instructions: MessageSummary.instructions(.init(author: "Lina", text: message, language: "English"), local: true),
                                                 prompt: "Lina: \(message)")
         print("local summary in \(String(format: "%.1f", Date().timeIntervalSince(start))) s: [\(summary.kind)] \(summary.summary)")
         XCTAssertTrue(MessageSummary.kinds.contains(summary.kind))

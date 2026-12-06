@@ -41,9 +41,13 @@ protocol LanguageModel: Sendable {
     func explainFailure(instructions: String, prompt: String) async throws -> FailureAnswer
     /// A long issue in two sentences: where it stands, what is left to settle.
     func summariseIssue(instructions: String, prompt: String) async throws -> IssueSummaryAnswer
+    /// Gemma on this Mac rather than Apple's model: a few instructions are worded for each.
+    var isLocal: Bool { get }
 }
 
 extension LanguageModel {
+    var isLocal: Bool { false }
+
     /// Out of the system model's reach (local-model-benchmark.md, section 4): only Local
     /// Intelligence answers it.
     func summariseIssue(instructions: String, prompt: String) async throws -> IssueSummaryAnswer {
