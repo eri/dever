@@ -44,13 +44,16 @@ struct MarkDoneSheet: View {
     var body: some View {
         SheetScaffold(width: 480) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(marked ? "\(project.name) is done" : "Mark \(project.name) as done?")
+                // The title never carries the name: a long one would push the question out of
+                // sight. The name is in the sentence, in ink, where it can wrap.
+                Text(marked ? "Marked as done" : "Mark as done?")
                     .font(.system(size: 22, weight: .semibold)).tracking(-0.4).foregroundStyle(Soot.ink)
-                    .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
-                Text(marked ? "One thing could not be done in the tools."
-                            : "It moves to Done. You can reopen it.")
+                (Text(project.name).foregroundStyle(Soot.ink).fontWeight(.medium)
+                 + Text(marked ? " is in the Done section. One thing could not be done in the tools."
+                               : " moves to the Done section of Dever. You can reopen it at any time."))
                     .font(.system(size: 14)).foregroundStyle(Soot.muted)
+                    .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } content: {
@@ -202,12 +205,14 @@ struct ReopenSheet: View {
     var body: some View {
         SheetScaffold(width: 480) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Reopen \(project.name)?")
+                Text("Reopen project?")
                     .font(.system(size: 22, weight: .semibold)).tracking(-0.4).foregroundStyle(Soot.ink)
-                    .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
-                Text("It goes back to your projects.")
+                (Text(project.name).foregroundStyle(Soot.ink).fontWeight(.medium)
+                 + Text(" goes back to your projects, out of the Done section."))
                     .font(.system(size: 14)).foregroundStyle(Soot.muted)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         } content: {
             VStack(alignment: .leading, spacing: 8) {
