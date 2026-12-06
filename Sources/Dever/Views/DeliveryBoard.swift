@@ -1,33 +1,32 @@
 import AppKit
 import SwiftUI
 
-/// A situation as a glyph: its own shape and its own colour, always beside its word.
+/// A situation as its round mark (`StatusGlyph`), always beside its word.
 struct SituationGlyph: View {
     let situation: DeliveryPlan.Situation
-    var size: CGFloat = 14
+    /// A row mark at the head of a row; anything larger asked for (the issue to start with) gets
+    /// `StatusSize.large`.
+    var size: CGFloat = StatusSize.row.points
 
-    static func look(_ situation: DeliveryPlan.Situation) -> (symbol: String, tint: Color) {
+    static func glyph(_ situation: DeliveryPlan.Situation) -> StatusGlyph {
         switch situation {
-        case .agentWaiting: ("questionmark.bubble.fill", Theme.chart3)
-        case .agentFinished: ("checkmark.seal.fill", Theme.positive)
-        case .ciFailed: ("xmark.circle.fill", Theme.negative)
-        case .changesRequested: ("arrow.uturn.backward.circle.fill", Theme.chart3)
-        case .reviewRequested: ("eye.fill", Theme.chart2)
-        case .behind: ("arrow.triangle.merge", Theme.chart3)
-        case .readyToMerge: ("checkmark.circle.fill", Theme.positive)
-        case .building: ("circle.lefthalf.filled", Soot.ink)
-        case .draft: ("pencil.line", Soot.muted)
-        case .waitingReview: ("hourglass", Theme.chart2)
-        case .todo: ("circle", Soot.muted)
-        case .blocked: ("lock.fill", Soot.muted)
+        case .agentWaiting: .question
+        case .agentFinished: .done
+        case .ciFailed: .failed
+        case .changesRequested: .changesRequested
+        case .reviewRequested: .review
+        case .behind: .move
+        case .readyToMerge: .done
+        case .building: .started
+        case .draft: .draft
+        case .waitingReview: .waiting
+        case .todo: .todo
+        case .blocked: .blocked
         }
     }
 
     var body: some View {
-        let look = Self.look(situation)
-        Image(systemName: look.symbol).font(.system(size: size, weight: .semibold)).foregroundStyle(look.tint)
-            .frame(width: size + 4, height: size + 4)
-            .accessibilityHidden(true)
+        StatusMark(Self.glyph(situation), size: size > StatusSize.row.points ? .large : .row)
     }
 }
 
@@ -91,6 +90,8 @@ struct DeliveryBoard: View {
                 }
                 .id(start.id)
                 .transition(.opacity)
+                // Above the sections drawn after it (their divider, their rows), which its menus hang over.
+                .zIndex(agentMenu || why != nil ? 1 : 0)
             } else if plan.left > 0 {
                 QuietEmpty(symbol: "checkmark.circle", text: "Nothing waiting on you")
             }
@@ -123,8 +124,7 @@ struct DeliveryBoard: View {
     private var headline: some View {
         if plan.left == 0 {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.positive)
-                    .accessibilityHidden(true)
+                StatusMark(.done, size: .large)
                 Text(plan.inQA > 0 ? "All merged" : "All \(plan.total) shipped")
                     .font(.system(size: 22, weight: .semibold)).tracking(-0.4).foregroundStyle(Soot.ink)
                 if plan.inQA > 0 {
@@ -325,7 +325,7 @@ struct DeliveryBoard: View {
         let ask = Button { Motion.run(Motion.ui, fade: true) { self.why = open ? nil : failure } } label: {
             HStack(spacing: 4) {
                 Text("Why it failed")
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 180 : 0))
                     .accessibilityHidden(true)
             }
         }
@@ -392,21 +392,21 @@ struct DeliveryBoard: View {
             Link(destination: url) {
                 HStack(spacing: 5) {
                     Text(label)
-                    Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+                    Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
                 }
             }
             .buttonStyle(PrimaryButton())
             .help(help)
             .accessibilityHint("Opens outside Dever")
         case .start(let state):
-            HStack(spacing: 8) {
-                AgentStartMenu(project: project, issue: item.issue, open: menu,
-                               started: { tool, _ in start(item, in: state, with: tool) },
-                               failed: { show(Notice(text: $0, failed: true)) })
-                Button("Start") { start(item, in: state) }
-                    .buttonStyle(PrimaryButton())
-                    .help("Move \(item.issue.identifier) to \(state.name) in Linear\(item.issue.branchName == nil ? "" : " and copy its branch name")")
+            // One lime split button: the preferred agent, the chevron for another one or none.
+            let manual = ManualStart(title: "Start", menuTitle: "Without an agent",
+                                     help: "Move \(item.issue.identifier) to \(state.name) in Linear\(item.issue.branchName == nil ? "" : " and copy its branch name")") {
+                start(item, in: state)
             }
+            AgentStartMenu(project: project, issue: item.issue, prominent: true, open: menu, manual: manual,
+                           started: { tool, _ in start(item, in: state, with: tool) },
+                           failed: { show(Notice(text: $0, failed: true)) })
         case .advance(let state):
             Button("Move to \(state.name)") { advance(item, to: state) }
                 .buttonStyle(PrimaryButton())
@@ -416,17 +416,14 @@ struct DeliveryBoard: View {
                 .buttonStyle(PrimaryButton())
                 .help("Assign \(item.issue.identifier) to you in Linear")
         case .copyBranch(let branch):
-            HStack(spacing: 8) {
-                AgentStartMenu(project: project, issue: item.issue, title: "Continue with", open: menu,
-                               started: { tool, _ in show(Notice(text: "\(item.issue.identifier) opened in \(tool.label)")) },
-                               failed: { show(Notice(text: $0, failed: true)) })
-                Button("Copy branch") {
-                    copy(branch)
-                    show(Notice(text: "Branch name copied"))
-                }
-                .buttonStyle(SecondaryButton())
-                .help(branch)
+            // One split button, as quiet as before: the agent, the chevron for another one or the branch.
+            let manual = ManualStart(title: "Copy branch", menuTitle: "Copy branch name", help: branch) {
+                copy(branch)
+                show(Notice(text: "Branch name copied"))
             }
+            AgentStartMenu(project: project, issue: item.issue, title: "Continue with", open: menu, manual: manual,
+                           started: { tool, _ in show(Notice(text: "\(item.issue.identifier) opened in \(tool.label)")) },
+                           failed: { show(Notice(text: $0, failed: true)) })
         case .none:
             EmptyView()
         }
@@ -517,8 +514,7 @@ struct DeliveryBoard: View {
 
     private func noticeLine(_ n: Notice) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: n.failed ? "exclamationmark.triangle.fill" : "checkmark").font(.system(size: 11, weight: .bold))
-                .accessibilityHidden(true)
+            StatusMark(n.failed ? .alert : .done)
             Text(n.text).lineLimit(2)
             if let undo = n.undo {
                 Button("Undo") { self.undo(undo) }
@@ -614,7 +610,7 @@ struct DeliveryBoard: View {
                     .foregroundStyle(urgent ? Soot.ink : Soot.muted)
                 if let waits {
                     HStack(spacing: 3) {
-                        if item.stale { Image(systemName: "clock.badge.exclamationmark").font(.system(size: 11, weight: .semibold)) }
+                        if item.stale { StatusMark(.warning) }
                         Text(waits).monospacedDigit()
                     }
                     .font(.system(size: 12, weight: item.stale ? .semibold : .regular))
@@ -651,10 +647,10 @@ struct DeliveryBoard: View {
     /// A group's head: a chevron, its name and count, and what it holds at a glance.
     /// `folds: false` draws the same head without a chevron and without a click: nothing to reveal.
     @ViewBuilder
-    private func fold<Accessory: View>(_ title: String, count: Int, open: Binding<Bool>, symbol: String? = nil, folds: Bool = true,
+    private func fold<Accessory: View>(_ title: String, count: Int, open: Binding<Bool>, folds: Bool = true,
                                        @ViewBuilder accessory: () -> Accessory) -> some View {
         if folds {
-            foldButton(title, count: count, open: open, symbol: symbol, accessory: accessory)
+            foldButton(title, count: count, open: open, accessory: accessory)
         } else {
             HStack(spacing: 8) {
                 Color.clear.frame(width: 18, height: 1)
@@ -671,17 +667,14 @@ struct DeliveryBoard: View {
         }
     }
 
-    private func foldButton<Accessory: View>(_ title: String, count: Int, open: Binding<Bool>, symbol: String?,
+    private func foldButton<Accessory: View>(_ title: String, count: Int, open: Binding<Bool>,
                                              @ViewBuilder accessory: () -> Accessory) -> some View {
         // The rows it reveals grow in the same transaction as the chevron's turn.
         Button { Motion.run(Motion.ui) { open.wrappedValue.toggle() } } label: {
             HStack(spacing: 8) {
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.muted)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                     .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
                     .frame(width: 18)
-                if let symbol {
-                    Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.positive)
-                }
                 Text(title).foregroundStyle(Soot.ink)
                 Text("\(count)").foregroundStyle(Soot.muted).monospacedDigit().rollingNumber(count)
                 accessory()
@@ -722,7 +715,7 @@ struct DeliveryBoard: View {
 
     @ViewBuilder
     private var shippedGroup: some View {
-        fold("Shipped", count: plan.shipped.count, open: $showsShipped, symbol: "checkmark") { EmptyView() }
+        fold("Shipped", count: plan.shipped.count, open: $showsShipped) { EmptyView() }
         if showsShipped {
             let list = showsAllShipped ? plan.shipped : Array(plan.shipped.prefix(Self.shippedCap))
             ForEach(list) { shippedRow($0).transition(.opacity) }
@@ -756,7 +749,7 @@ struct DeliveryBoard: View {
         if !staging.isEmpty {
             HStack(spacing: 14) {
                 Label { Text("\(staging.count) on staging").monospacedDigit() } icon: {
-                    Image(systemName: "testtube.2").foregroundStyle(Theme.chart2)
+                    Image(systemName: Glyph.staging.symbol)
                 }
                 .help("Merged, waiting for the next release: " + staging.prefix(8).map(\.issue.identifier).joined(separator: ", "))
             }
@@ -777,8 +770,7 @@ struct DeliveryBoard: View {
                          repository: labelsRepository ? merged.repository : nil, url: url)
             }
         }) {
-            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Soot.muted).frame(width: 18)
-                .accessibilityHidden(true)
+            StatusMark(.done, size: .row, muted: true)
             IDPill(text: issue.identifier)
             Text(MarkdownTheme.inline(issue.title, size: 14)).font(.system(size: 14)).foregroundStyle(Soot.muted).lineLimit(1)
                 .help(issue.title)

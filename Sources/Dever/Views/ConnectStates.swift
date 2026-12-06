@@ -160,7 +160,7 @@ struct ConnectControl: View {
     var body: some View {
         if app.isConnected(service) && !app.expired.contains(service) {
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Soot.lime)
+                StatusMark(.done)
                 Text("Connected").font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink)
             }
             .accessibilityElement(children: .combine)
@@ -281,11 +281,15 @@ struct ServiceFailureRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: state == .offline ? "wifi.slash" : "exclamationmark.circle.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(state == .offline ? Soot.muted : Theme.negative)
-                .frame(width: 18, height: 20)
-                .accessibilityHidden(true)
+            Group {
+                if state == .offline {
+                    Image(systemName: Glyph.offline.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.muted)
+                } else {
+                    StatusMark(.alert)
+                }
+            }
+            .frame(width: 18, height: 20)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Soot.ink)

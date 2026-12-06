@@ -294,7 +294,7 @@ struct ChoiceChip<Label: View, Item: Identifiable, Row: View>: View {
         Button { open.toggle() } label: {
             HStack(spacing: 6) {
                 label()
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Soot.muted)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
             }
             .padding(.horizontal, 10)
             .frame(height: 30)
@@ -339,7 +339,7 @@ private struct ChoiceRow<Content: View>: View {
                 content()
                 Spacer(minLength: 8)
                 if selected {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Soot.lime)
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.lime)
                 }
             }
             .font(.system(size: 13))

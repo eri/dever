@@ -228,8 +228,7 @@ struct ProjectDetailView: View {
     /// Dever proposes, the user confirms: the reason, the action, and "Not yet".
     private func proposalNotice(_ reason: ProjectCompletion.Reason) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(Soot.lime)
-                .accessibilityHidden(true)
+            StatusMark(.done, size: .row)
             Text(reason.line).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
             Spacer(minLength: 12)
             Button("Not yet") { Motion.run(Motion.ui) { app.setDoneProposalDeclined(project.id, true) } }
@@ -249,7 +248,7 @@ struct ProjectDetailView: View {
     /// The one thing a done project is still watched for: someone named you in its channel.
     private func mentionNotice(_ mention: CompletionStore.Mention) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "at").font(.system(size: 13, weight: .bold)).foregroundStyle(Soot.lime).accessibilityHidden(true)
+            Image(systemName: "at").font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.lime).accessibilityHidden(true)
             Text("\(mention.author) mentioned you \(mention.date.formatted(.relative(presentation: .named)))")
                 .font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
             Text(mention.text).font(.system(size: 13)).foregroundStyle(Soot.muted).lineLimit(1).truncationMode(.tail)
@@ -284,7 +283,7 @@ struct ProjectDetailView: View {
                ProjectCompletion.previewRuns(PreviewStore.shared.state(for: project)?.status?.phase),
                let url = URL(string: "https://github.com/\(repo)/pull/\(number)") {
                 HStack(spacing: 8) {
-                    Image(systemName: "globe").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.chart3).accessibilityHidden(true)
+                    StatusMark(.warning)
                     Text("The preview of #\(number) still runs").font(.system(size: 13)).foregroundStyle(Soot.ink)
                     ExternalLink("Pull request", destination: url)
                 }
@@ -365,7 +364,7 @@ struct ProjectDetailView: View {
                         .help("Finished: keep it readable under Done. Dever shows what it will do first.")
                     }
                     Button(action: edit) {
-                        Label("Edit project", systemImage: "slider.horizontal.3")
+                        Label("Edit project", systemImage: Glyph.edit.symbol)
                     }
                     .buttonStyle(ToolbarButton())
                     .help("Change the name and linked tools (⌘E)")
@@ -666,7 +665,7 @@ struct ProjectDetailView: View {
                     // The way back sits where a back control is looked for: leading, before the title.
                     Button { toggleSlackWide() } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
+                            Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
                             Text("Back")
                         }
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.ink)

@@ -155,7 +155,7 @@ struct SummarisedMessage: View {
         let small = Font.system(size: 11, weight: .semibold)
         var head = Text(Image(systemName: "sparkles")).font(small).foregroundColor(Soot.muted) + Text("  ")
         if asked {
-            head = head + Text(Image(systemName: "arrow.right")).font(.system(size: 10, weight: .bold)).foregroundColor(Soot.lime) + Text("  ")
+            head = head + Text(Image(systemName: "arrow.right")).font(.system(size: 10, weight: .semibold)).foregroundColor(Soot.lime) + Text("  ")
         }
         return head
             + Text(kind).font(small).foregroundColor(pressing ? Soot.ink : Soot.muted)

@@ -48,7 +48,7 @@ struct SootCheckbox: View {
                 .fill(on && enabled ? Soot.lime : Color.clear)
             RoundedRectangle(cornerRadius: 5)
                 .strokeBorder(on && enabled ? Color.clear : Soot.muted.opacity(enabled ? 0.8 : 0.4), lineWidth: 1.5)
-            Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(Soot.limeInk)
+            Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.limeInk)
                 .scaleEffect(on && enabled ? 1 : (reduceMotion ? 1 : 0.4))
                 .opacity(on && enabled ? 1 : 0)
         }

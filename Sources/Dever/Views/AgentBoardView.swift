@@ -199,7 +199,7 @@ struct AgentBoardView: View {
                         Link(destination: link) {
                             HStack(spacing: 5) {
                                 Text("Answer")
-                                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+                                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
                             }
                         }
                         .buttonStyle(PrimaryButton())
@@ -223,7 +223,7 @@ struct AgentBoardView: View {
                 Spacer(minLength: 8)
                 meta(row, entry.standing, now: now)
                 if review {
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.muted)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                         .accessibilityHidden(true)
                 }
             }
@@ -241,7 +241,7 @@ struct AgentBoardView: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { Motion.run(Motion.ui, fade: true) { showsRecent.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                         .rotationEffect(.degrees(showsRecent ? 90 : 0)).accessibilityHidden(true)
                     Text("Recent · \(rows.count)").monospacedDigit()
                 }
@@ -349,9 +349,9 @@ struct AgentBoardView: View {
     }
 }
 
-/// An agent's mark with its state at its corner, never by colour alone: a question mark on amber
-/// while it waits, a check on green once it finished, a lime dot that breathes while it works
-/// (muted and still once it went quiet), a hollow one before it started. Nothing on a line
+/// An agent's mark with its state at its corner, never by colour alone: the same round marks as
+/// everywhere (`StatusGlyph`): a question while it waits, a check once it finished, "…" that
+/// breathes while it works (muted and still once it went quiet), a hollow circle before it started. Nothing on a line
 /// already looked at. The corner is cut out of the mark, so the badge sits on whatever is behind.
 private struct AgentBadge: View {
     let session: AgentSession
@@ -366,30 +366,26 @@ private struct AgentBadge: View {
                 .mask {
                     Path { path in
                         path.addRect(CGRect(x: 0, y: 0, width: 28, height: 28))
-                        path.addEllipse(in: CGRect(x: 15, y: 15, width: 18, height: 18))
+                        path.addEllipse(in: CGRect(x: 12.5, y: 12.5, width: 21, height: 21))
                     }
                     .fill(style: FillStyle(eoFill: true))
                 }
-                .overlay(alignment: .bottomTrailing) { badge.frame(width: 14, height: 14).offset(x: 3, y: 3) }
+                .overlay(alignment: .bottomTrailing) { badge.frame(width: 16, height: 16).offset(x: 3, y: 3) }
+                // The cut-out ring above leaves a pixel or two around a 15 pt mark (about 18 px wide).
         }
     }
 
     @ViewBuilder private var badge: some View {
         switch standing {
-        case .needsYou: glyph("questionmark", on: Theme.chart3)
-        case .toReview: glyph("checkmark", on: Theme.positive)
+        case .needsYou: StatusMark(.question)
+        case .toReview: StatusMark(.done)
         case .working, .recent:
             if session.state == .ready {
-                Circle().strokeBorder(Soot.muted, lineWidth: 1.5).frame(width: 9, height: 9)
+                StatusMark(.todo)
             } else {
                 let live = !session.stale(at: now)
-                Circle().fill(live ? Soot.lime : Soot.muted).frame(width: 9, height: 9).breathes(live)
+                StatusMark(.working, muted: !live).breathes(live)
             }
         }
-    }
-
-    private func glyph(_ symbol: String, on fill: Color) -> some View {
-        Circle().fill(fill)
-            .overlay(Image(systemName: symbol).font(.system(size: 8, weight: .heavy)).foregroundStyle(Soot.surface))
     }
 }

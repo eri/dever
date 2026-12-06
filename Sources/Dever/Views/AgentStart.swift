@@ -41,9 +41,11 @@ struct AgentMark: View {
 }
 
 /// Starting a coding agent on an issue, in the user's own tool, on a worktree of the issue's branch,
-/// the brief filled in and not sent (docs/agents-integration.md, phase 1). With a preferred agent
-/// it is one button ("Start with <agent>") and a chevron for another one this time; asked each
-/// time, or never asked yet, it is a menu. The caller says what else a start does (move the issue).
+/// the brief filled in and not sent (docs/agents-integration.md, phase 1). Always one control: with
+/// a preferred agent, a split button ("Start with <agent> | ⌄"), the chevron listing the other
+/// agents and, when the caller gives one, the start without an agent; with no preferred agent and
+/// a start without one, that start is the face and the chevron lists the agents; otherwise a menu.
+/// The caller says what else a start does (move the issue).
 struct AgentStartMenu: View {
     @EnvironmentObject var app: AppState
     @Environment(\.openSettings) private var openSettings
@@ -60,8 +62,12 @@ struct AgentStartMenu: View {
     /// with the agent's mark and its chevron in one tile without an edge. Its accessible name
     /// stays the full one.
     var quiet = false
+    /// The view's one action: the split button in lime (`PrimarySegment`), like Add project | ⌄.
+    var prominent = false
     /// Open, for the caller to raise the tile above the rows the menu hangs over.
     @Binding var open: Bool
+    /// The start without an agent (move the issue, copy its branch), if the caller has one.
+    var manual: ManualStart?
     /// The tool opened on `folder`.
     var started: (AgentTool, URL) -> Void = { _, _ in }
     var failed: (String) -> Void = { _ in }
@@ -97,12 +103,14 @@ struct AgentStartMenu: View {
     }
 
     private var height: CGFloat { quiet ? 28 : ButtonSize.panel.height }
-    private var font: Font { .system(size: quiet ? 13 : 14, weight: .medium) }
+    private var font: Font { .system(size: quiet ? 13 : 14, weight: prominent ? .semibold : .medium) }
+    /// The face is the start without an agent: no agent is preferred, and the caller has one.
+    private var manualFace: ManualStart? { picked == nil ? manual : nil }
     /// "Start with": on a quiet trigger the mark says the rest.
     private var verb: String { quiet ? (title.split(separator: " ").first.map(String.init) ?? title) : title }
 
     var body: some View {
-        HStack(spacing: quiet ? 0 : 4) {
+        HStack(spacing: 0) {
             if let picked {
                 let tool = picked.tool
                 Button { start(tool) } label: {
@@ -111,22 +119,30 @@ struct AgentStartMenu: View {
                         Text(busy.map { "Opening \($0.label)…" } ?? (quiet ? verb : "\(title) \(tool.label)")).lineLimit(1)
                         // Out of room, or nearly: said on the button, in words in its tooltip.
                         if usage.entries[tool]?.usage?.tight(at: Date()) == true {
-                            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Theme.chart3)
-                                .accessibilityLabel("Little usage left")
+                            StatusMark(.warning).accessibilityHidden(false).accessibilityLabel("Little usage left")
                         }
                     }
                     .font(font)
                     .padding(.leading, quiet ? 8 : 10).padding(.trailing, quiet ? 10 : 14)
-                    .frame(height: height)
                 }
-                .modifier(Face(quiet: quiet, open: false, fill: fill))
+                .buttonStyle(Segment(prominent: prominent, open: false))
                 .disabled(busy != nil || !ready)
                 .accessibilityLabel("\(title) \(tool.label)")
                 .help([choice == .mostLeft ? "\(tool.label) has the most usage left: \(picked.reason)" : nil,
                        branch.map { "Opens \(tool.label) on a worktree of \($0), the brief filled in and not sent" } ?? "Linear gives no branch for this issue",
                        usage.entries[tool]?.usage.map { "\(tool.label): \($0.line(at: Date()))" }].compactMap { $0 }.joined(separator: "\n"))
-                if quiet { Rectangle().fill(Soot.ink.opacity(0.14)).frame(width: 1, height: 14).accessibilityHidden(true) }
-                chevron.frame(width: quiet ? 26 : 30, height: height)
+                hairline
+                chevron(label: "\(title) another agent", help: manual == nil ? "Another agent, this time" : "Another agent, or without one")
+            } else if let manualFace {
+                Button(action: manualFace.action) {
+                    Text(manualFace.title).lineLimit(1)
+                        .font(font)
+                        .padding(.horizontal, quiet ? 10 : 14)
+                }
+                .buttonStyle(Segment(prominent: prominent, open: false))
+                .help(manualFace.help)
+                hairline
+                chevron(label: "\(title) a coding agent", help: "Start with a coding agent")
             } else {
                 HStack(spacing: 6) {
                     Text(busy.map { "Opening \($0.label)…" } ?? (quiet ? verb : "\(title) an agent")).lineLimit(1)
@@ -134,12 +150,11 @@ struct AgentStartMenu: View {
                 }
                 .font(font)
                 .padding(.horizontal, quiet ? 10 : 14)
-                .frame(height: height)
-                .modifier(Trigger(open: open, fill: fill, quiet: quiet, label: "\(title) a coding agent", hint: "Shows the agents") { set(!open) })
+                .modifier(Trigger(open: open, label: "\(title) a coding agent", hint: "Shows the agents", style: Segment(prominent: prominent, open: open)) { set(!open) })
                 .disabled(busy != nil)
             }
         }
-        .modifier(Track(on: quiet, fill: fill, height: height))
+        .modifier(Track(quiet: quiet, prominent: prominent, open: open, fill: fill, height: height))
         .overlay(alignment: edge) {
             if open {
                 menu
@@ -160,32 +175,39 @@ struct AgentStartMenu: View {
     }
 
     private var chevronGlyph: some View {
-        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.muted)
+        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(prominent ? Soot.limeInk : Soot.muted)
             .rotationEffect(.degrees(open ? 180 : 0))
             .motion(Motion.ui, value: open)
             .accessibilityHidden(true)
     }
 
-    /// Beside the preferred agent's button: another agent, this time.
-    private var chevron: some View {
-        chevronGlyph
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(Trigger(open: open, fill: fill, quiet: quiet, label: "\(title) another agent", hint: "Shows the other agents") { set(!open) })
-            .disabled(busy != nil)
-            .help("Another agent, this time")
+    /// The hairline between the two parts of the split button.
+    private var hairline: some View {
+        Rectangle().fill(prominent ? Soot.limeInk.opacity(0.28) : Soot.ink.opacity(0.14))
+            .frame(width: 1, height: quiet ? 14 : 18)
+            .accessibilityHidden(true)
     }
 
-    /// The button that opens the menu, in the menu trigger's role.
+    /// The split button's second part: the other ways to start.
+    private func chevron(label: String, help: String) -> some View {
+        chevronGlyph
+            .frame(width: quiet ? 26 : 32)
+            .modifier(Trigger(open: open, label: label, hint: "Shows the other ways to start", style: Segment(prominent: prominent, open: open)) { set(!open) })
+            .disabled(busy != nil)
+            .help(help)
+    }
+
+    /// The button that opens the menu.
     private struct Trigger: ViewModifier {
         let open: Bool
-        let fill: Color
-        var quiet = false
         let label: String
         let hint: String
+        let style: Segment
         let action: () -> Void
         func body(content: Content) -> some View {
             Button(action: action) { content }
-                .modifier(Face(quiet: quiet, open: open, fill: fill))
+                .buttonStyle(style)
                 .keepsMenuOpen()
                 .accessibilityLabel(label)
                 .accessibilityHint(hint)
@@ -193,28 +215,38 @@ struct AgentStartMenu: View {
         }
     }
 
-    /// A part's role: a menu trigger of its own, or a segment of the quiet split button.
-    private struct Face: ViewModifier {
-        let quiet: Bool
+    /// A part of the split button: lime when it is the view's one action, quiet otherwise.
+    private struct Segment: ButtonStyle {
+        let prominent: Bool
         let open: Bool
-        let fill: Color
-        func body(content: Content) -> some View {
-            if quiet { content.buttonStyle(SecondarySegment(open: open)) }
-            else { content.buttonStyle(MenuTriggerButton(open: open, fill: fill)) }
+        func makeBody(configuration: Configuration) -> some View {
+            if prominent { PrimarySegment(open: open).makeBody(configuration: configuration) }
+            else { SecondarySegment(open: open).makeBody(configuration: configuration) }
         }
     }
 
-    /// The tile the quiet split button's parts share.
+    /// The tile the parts share: lime for the view's one action; a ground or surface tile with no
+    /// edge on a row of a list; the same tile with an edge (lime while the menu is open) where it
+    /// stands alone.
     private struct Track: ViewModifier {
-        let on: Bool
+        let quiet: Bool
+        let prominent: Bool
+        let open: Bool
         let fill: Color
         let height: CGFloat
         func body(content: Content) -> some View {
-            if on {
-                content.foregroundStyle(Soot.ink).frame(height: height)
-                    .background(fill, in: RoundedRectangle(cornerRadius: Soot.radius))
-                    .clipShape(RoundedRectangle(cornerRadius: Soot.radius))
-            } else { content }
+            content
+                .foregroundStyle(prominent ? Soot.limeInk : Soot.ink)
+                .frame(height: height)
+                .background(prominent ? Soot.lime : fill, in: RoundedRectangle(cornerRadius: Soot.radius))
+                .clipShape(RoundedRectangle(cornerRadius: Soot.radius))
+                .overlay {
+                    if !quiet && !prominent {
+                        RoundedRectangle(cornerRadius: Soot.radius)
+                            .strokeBorder(open ? Soot.lime : Soot.edge, lineWidth: open ? 2 : 1)
+                            .allowsHitTesting(false)
+                    }
+                }
         }
     }
 
@@ -238,6 +270,13 @@ struct AgentStartMenu: View {
             if choice == .unset {
                 MenuPanelRow(symbol: "questionmark", title: "Ask me each time") {
                     preferred = AgentChoice.ask.stored
+                }
+            }
+            if let manual, picked != nil {
+                MenuPanelDivider()
+                MenuPanelRow(symbol: Glyph.goTo.symbol, title: manual.menuTitle) {
+                    set(false)
+                    manual.action()
                 }
             }
             if repositories.count > 1 {
@@ -291,6 +330,15 @@ struct AgentStartMenu: View {
             }
         }
     }
+}
+
+/// A start without an agent, offered beside the agents: its words on the button and in the menu,
+/// its tooltip, and what it does.
+struct ManualStart {
+    var title: String
+    var menuTitle: String
+    var help: String
+    var action: () -> Void
 }
 
 /// The folder pickers of the agents: a repository's clone, or a folder to look for clones in.

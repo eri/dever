@@ -240,7 +240,7 @@ struct OverviewView: View {
                 .help("Refresh every project (⌘R)")
                 .accessibilityValue(store.isRefreshing ? "Refreshing" : "")
                 Button { showView.toggle() } label: {
-                    Label("View", systemImage: "slider.horizontal.3")
+                    Label("View", systemImage: Glyph.viewOptions.symbol)
                 }
                 .buttonStyle(ToolbarButton())
                 .help("Order, grouping, density and columns")
@@ -367,7 +367,7 @@ struct OverviewView: View {
         VStack(spacing: 0) {
             Button { Motion.run(Motion.move) { doneOpen.toggle() } } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.muted)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                         .rotationEffect(.degrees(doneOpen ? 90 : 0))
                         .frame(width: 28)
                         .accessibilityHidden(true)
@@ -412,11 +412,11 @@ struct OverviewView: View {
             HStack(spacing: 10) {
                 Button("Add project", action: newProject).buttonStyle(PrimaryButton())
                 if app.slack != nil {
-                    Button { importFrom(.slack) } label: { Label("Add many from Slack", systemImage: "number") }
+                    Button { importFrom(.slack) } label: { Label { Text("Add many from Slack") } icon: { BrandLogo(service: .slack, size: 14) } }
                         .buttonStyle(SecondaryButton())
                 }
                 if app.linear != nil {
-                    Button { importFrom(.linear) } label: { Label("Add many from Linear", systemImage: "checklist") }
+                    Button { importFrom(.linear) } label: { Label { Text("Add many from Linear") } icon: { BrandLogo(service: .linear, size: 14) } }
                         .buttonStyle(SecondaryButton())
                 }
             }
@@ -465,7 +465,7 @@ private struct AddProjectControl: View {
         HStack(spacing: 0) {
             Button(action: add) {
                 HStack(spacing: 6) {
-                    Image(systemName: "plus").font(.system(size: 12, weight: .bold)).accessibilityHidden(true)
+                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
                     Text("Add project").font(.system(size: 13, weight: .semibold))
                 }
                 .padding(.horizontal, 12)
@@ -475,7 +475,7 @@ private struct AddProjectControl: View {
             Rectangle().fill(Soot.limeInk.opacity(0.28)).frame(width: 1, height: 18)
                 .accessibilityHidden(true)
             Button { toggle(!showMany) } label: {
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                     .rotationEffect(.degrees(showMany ? 180 : 0))
                     .motion(Motion.ui, value: showMany)
                     .frame(width: 32)
@@ -705,8 +705,7 @@ private struct DoneBlock: View {
                     if !entry.waiting.isEmpty { ForYouChip(count: entry.waiting.count) }
                     Spacer(minLength: 12)
                     HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Soot.muted).accessibilityHidden(true)
+                        StatusMark(.done, muted: true)
                         Text(label).font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit()
                     }
                     // Room for "Reopen", drawn over the row so it takes its own click.
@@ -929,7 +928,7 @@ private struct ProjectRow: View {
         case link(ProjectEditorSheet.Step, String)
         /// Everything has shipped, or Linear says Completed: Dever proposes, the user confirms.
         case propose(ProjectCompletion.Reason)
-        case blocked(symbol: String, tint: Color, text: String, help: String)
+        case blocked(StatusGlyph, text: String, help: String)
         case quiet(String)
         case clear
     }
@@ -949,24 +948,24 @@ private struct ProjectRow: View {
         if let reason = entry.proposal { return .propose(reason) }
         if s.github?.pipeline == .failing {
             let repos = s.github?.failingRepositories ?? []
-            return .blocked(symbol: "xmark.circle.fill", tint: Theme.negative, text: "CI failing",
+            return .blocked(.failed, text: "CI failing",
                             help: repos.isEmpty ? "The pipeline fails" : "Failing in \(repos.joined(separator: ", "))")
         }
         if previews.state(for: project)?.status?.phase == .failed {
-            return .blocked(symbol: "xmark.circle.fill", tint: Theme.negative, text: "Preview failed",
+            return .blocked(.failed, text: "Preview failed",
                             help: "The preview of pull request #\(project.previewPullNumber ?? 0) failed to deploy")
         }
         // Hosts that answer on an old commit: what is tested there is not the pull request.
         if let preview = previews.state(for: project)?.status, let drift = preview.drift, let reason = preview.driftReason {
-            return .blocked(symbol: "exclamationmark.triangle.fill", tint: Theme.chart3,
+            return .blocked(.warning,
                             text: drift == .behind ? "Preview behind" : "Preview won't redeploy", help: reason)
         }
         if overdue, let t = s.linear?.targetDate {
-            return .blocked(symbol: "exclamationmark.circle.fill", tint: Theme.negative, text: "Past due date",
+            return .blocked(.alert, text: "Past due date",
                             help: "Due \(t.formatted(.dateTime.day().month(.wide))), issues still open")
         }
         if let w = s.github?.longWait {
-            return .blocked(symbol: "clock.fill", tint: Theme.chart3, text: "#\(w.number) waiting \(Brief.ago(w.since))",
+            return .blocked(.warning, text: "#\(w.number) waiting \(Brief.ago(w.since))",
                             help: "Pull request #\(w.number) has waited for a review since \(w.since.formatted(.relative(presentation: .named)))")
         }
         return .clear
@@ -977,7 +976,7 @@ private struct ProjectRow: View {
         case .loading: "loading"
         case .link(_, let title): "missing a link: \(title)"
         case .propose(let reason): "\(reason.line), can be marked as done"
-        case .blocked(_, _, let text, _): text
+        case .blocked(_, let text, _): text
         case .quiet(let text): text == "—" ? "" : text
         case .clear: "On track"
         }
@@ -998,10 +997,9 @@ private struct ProjectRow: View {
             .help("\(reason.line). Dever shows what it will do before anything happens.")
             .accessibilityLabel("Mark \(project.name) as done")
             .transition(.opacity)
-        case .blocked(let symbol, let tint, let text, let help):
+        case .blocked(let glyph, let text, let help):
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
-                    .accessibilityHidden(true)
+                StatusMark(glyph)
                 Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
             }
             .help(help)
@@ -1010,8 +1008,7 @@ private struct ProjectRow: View {
             Text(text).font(.system(size: 13)).foregroundStyle(Soot.muted)
         case .clear:
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Soot.lime).accessibilityHidden(true)
+                StatusMark(.done)
                 Text("On track").font(.system(size: 13)).foregroundStyle(Soot.ink).lineLimit(1)
             }
             .help("Nothing blocks it: the pipeline passes, the due date holds, no pull request has waited for days")
@@ -1089,7 +1086,7 @@ private struct ProjectRow: View {
     @ViewBuilder private var preview: some View {
         if let status = previews.state(for: project)?.status {
             HStack(spacing: 5) {
-                PreviewPhaseGlyph(phase: status.phase, health: status.health, drifting: status.drift != nil, size: 12)
+                PreviewPhaseGlyph(phase: status.phase, health: status.health, drifting: status.drift != nil)
                 Text(status.compactWord).font(.system(size: 13)).foregroundStyle(Soot.ink).lineLimit(1)
             }
             .help(status.driftReason ?? "")
@@ -1128,8 +1125,7 @@ private struct ProjectRow: View {
             }
         case .failed(let message):
             HStack(spacing: 5) {
-                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.negative).accessibilityHidden(true)
+                StatusMark(.alert)
                 Text("Unreachable").font(.system(size: 13)).foregroundStyle(Soot.ink)
             }
             .help("Couldn't reach \(service.label): \(message)")
@@ -1169,21 +1165,13 @@ private struct ProjectMark: View {
     }
 }
 
-/// A project's health as a glyph and its word: shape and colour together, never colour alone.
+/// A project's health as its round mark and its word: shape and colour together, never colour
+/// alone. Loading has no mark: the word stands alone until there is a verdict.
 struct HealthMark: View {
     let status: ProjectStatus
     var body: some View {
-        let (symbol, tint): (String, Color) = switch status {
-        case .needsAttention: ("exclamationmark.circle.fill", Theme.negative)
-        case .quiet: ("moon.fill", Theme.chart3)
-        case .onTrack: ("checkmark.circle.fill", Soot.lime)
-        case .incomplete: ("circle.dashed", Soot.muted)
-        case .notConnected: ("link", Soot.muted)
-        case .loading: ("circle.dotted", Soot.muted)
-        }
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
-                .accessibilityHidden(true)
+            if let glyph = status.glyph { StatusMark(glyph) }
             Text(status.label).font(.system(size: 13, weight: status == .needsAttention ? .medium : .regular))
                 .foregroundStyle(Soot.ink).lineLimit(1).fixedSize()
         }
@@ -1231,7 +1219,7 @@ private struct ShipBar: View {
             let fraction = CGFloat(delivery.shipped) / CGFloat(max(delivery.total, 1))
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.empty)
-                Capsule().fill(delivery.shipped == delivery.total ? Soot.lime : Theme.chart1)
+                Capsule().fill(delivery.shipped == delivery.total ? Theme.positive : Theme.chart1)
                     .frame(width: shown ? max(fraction > 0 ? 6 : 0, geo.size.width * fraction) : 0)
             }
         }
@@ -1287,7 +1275,7 @@ private struct ReleaseLine: View {
             if let s = release.state {
                 HStack(spacing: 6) {
                     if let p = s.production {
-                        part(.prod, symbol: "checkmark.seal.fill", tint: Soot.lime, title: "Prod",
+                        part(.prod, title: "Prod",
                              detail: "\(Brief.ago(p.date)) ago · \(p.author)", checks: nil, url: p.url) {
                             ReleaseCard(heading: "#\(p.number) \(p.title)",
                                         line: "Merged into \(s.productionBranch) \(Brief.ago(p.date)) ago by \(p.author)",
@@ -1295,7 +1283,7 @@ private struct ReleaseLine: View {
                         }
                     }
                     if let st = s.staging {
-                        part(.staging, symbol: "testtube.2", tint: Theme.chart2, title: "Staging",
+                        part(.staging, title: "Staging",
                              detail: "\(Brief.ago(st.date)) ago · \(st.author)", checks: s.stagingChecks, url: st.url) {
                             ReleaseCard(heading: "#\(st.number) \(st.title)",
                                         line: "Merged into \(s.stagingBranch ?? "staging") \(Brief.ago(st.date)) ago by \(st.author)",
@@ -1303,7 +1291,7 @@ private struct ReleaseLine: View {
                         }
                     }
                     if let n = s.next {
-                        part(.next, symbol: "arrow.up.forward.circle.fill", tint: Soot.muted, title: "Next prod",
+                        part(.next, title: "Next prod",
                              detail: "#\(n.number) · open \(Brief.ago(n.opened))", checks: n.checks, url: n.url) {
                             ReleaseCard(heading: "#\(n.number) \(n.title)",
                                         line: "Into \(s.productionBranch), opened \(Brief.ago(n.opened)) ago by \(n.author)",
@@ -1347,13 +1335,13 @@ private struct ReleaseLine: View {
         }
     }
 
-    private func part<Card: View>(_ id: Part, symbol: String, tint: Color, title: String, detail: String,
+    /// One environment: its name in words (no glyph of its own), when and who, then the state of
+    /// its checks as the line's only mark.
+    private func part<Card: View>(_ id: Part, title: String, detail: String,
                                   checks: ProjectSnapshot.PipelineState?, url: URL,
                                   @ViewBuilder card: @escaping () -> Card) -> some View {
         HoverLink(destination: url, hoverTint: Soot.surface) {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
-                    .accessibilityHidden(true)
                 Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Soot.ink)
                 Text(detail).font(.system(size: 12)).foregroundStyle(Soot.muted).monospacedDigit()
                 if let checks, checks != .unknown { PipelineGlyph(state: checks) }

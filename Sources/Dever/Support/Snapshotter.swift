@@ -210,11 +210,13 @@ enum Snapshotter {
             }
         }
         // Every button role in every state (hover and press forced through the style's override),
-        // in its own window, in both modes: buttons-dark.png, buttons-light.png. With
+        // in its own window, in both modes: buttons-dark.png, buttons-light.png; every state and
+        // object glyph: icons-dark.png, icons-light.png. With
         // DEVER_SNAPSHOT_INTELLIGENCE set, generated text in its states too: generated-*.png.
         var galleries: [(name: String, view: AnyView)] = []
         if ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_GALLERY"] == "1" {
             galleries.append(("buttons", AnyView(ButtonGallery())))
+            galleries.append(("icons", AnyView(IconGallery())))
             if IntelligenceStatus.snapshotOverride != nil { galleries.append(("generated", AnyView(GeneratedGallery()))) }
         }
         for gallery in galleries {

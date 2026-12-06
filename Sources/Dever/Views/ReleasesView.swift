@@ -159,7 +159,7 @@ struct ReleasesView: View {
                 Link(destination: url) {
                     HStack(spacing: 5) {
                         Text(feed.heads.openRelease == nil ? "Create release request" : "Open release request")
-                        Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+                        Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
                     }
                 }
                 .buttonStyle(PrimaryButton())
@@ -323,7 +323,7 @@ struct ReleasesView: View {
                 case .none:
                     if group.id == "none" { Text("Link to a ticket").font(.system(size: 12)).foregroundStyle(Soot.muted) }
                 }
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.muted)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                     .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

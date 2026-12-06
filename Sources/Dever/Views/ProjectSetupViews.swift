@@ -668,7 +668,7 @@ struct ProjectEditorSheet: View {
                 Spacer(minLength: 12)
                 switch state {
                 case .set:
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(Soot.lime)
+                    StatusMark(.done)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.muted)
                 case .create:
                     Image(systemName: "plus.circle.fill").font(.system(size: 14)).foregroundStyle(Soot.lime)

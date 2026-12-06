@@ -46,6 +46,7 @@ the hover tone, the press, the lime focus ring, the pointing hand, the disabled 
 | a segment of a picker | `SegmentButton(on:)` inside `SegmentPicker` |
 | a row or tile that opens something | `RowButton(lift: .ground / .surface / .tone / .none)` |
 | a trigger that opens a menu or a popover | `MenuTriggerButton(open:)`; a SwiftUI `Menu` gets `.menuStyle(.button)` + this style + `.menuIndicator(.hidden)` |
+| a default action with alternatives (Add project ⌄, Start with Claude Code ⌄) | one split button: `PrimarySegment` parts on lime (the view's one action) or `SecondarySegment` parts in one tile, split by a hairline; never a button beside a separate chevron, never two actions side by side for the same start |
 | an action that removes something, outside a system dialog | `DestructiveButton()` |
 | a tooltip on a glyph or a tile | `.sootTip(title, detail:)` under a `tipHost()` (the app's own card, 300 ms), never `.help` alone on something custom |
 | a menu that opens inside the window (Add project ⌄, a tile's right click) | `MenuPanel` + `MenuPanelHead` / `MenuPanelRow` / `MenuPanelDivider`, `closesOnOutsideClick`, `onRightClick`; never `.contextMenu` or a system `Menu` for the app's own actions |
@@ -59,6 +60,22 @@ the roles see to it (`CursorArea`), and every `NSTextView` subclasses `YieldingT
 
 Check your button in the gallery: `DEVER_SNAPSHOT_SCREENS=0 DEVER_SNAPSHOT_GALLERY=1` writes every
 role in every state to `buttons-dark.png` / `buttons-light.png`.
+
+### Icons: a state is a round mark, an object an outline
+
+Every glyph comes from `Sources/Dever/Views/Icons.swift` (reasoning: [docs/reviews/icons.md](docs/reviews/icons.md)).
+
+- A state (done, failed, waiting on you, in review, blocked…) maps onto a `StatusGlyph` and is
+  drawn with `StatusMark(glyph, size: .inline / .row / .large)`: 15, 18 or 28 pt, never smaller.
+  An old state is `StatusMark(glyph, muted: true)`, never drawn as current.
+- An object or an action uses its `Glyph` case, outline, in `Soot.ink` or `Soot.muted`, at the
+  size and weight of the label beside it (at least 10 pt, semibold at most).
+- A tool is `BrandLogo(service:)`, in its brand colours; a panel header carries that logo or nothing.
+- Lime is the action colour, never a state: success is `Theme.positive`.
+
+Never write, for a state: a status symbol name, a status colour, `Soot.lime` on a glyph, or a
+size under 15. If no state or object fits, add a case (it joins the gallery and `IconSystemTests`).
+The same gallery writes `icons-dark.png` / `icons-light.png`.
 
 ## Repository
 

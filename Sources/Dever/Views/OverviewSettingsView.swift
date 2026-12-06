@@ -201,7 +201,7 @@ private struct ListMiniature: View {
                 Capsule().fill(Soot.muted).frame(width: line.id == 0 ? 40 : 30, height: 4)
             } cell: { line in
                 HStack(spacing: 6) {
-                    Image(systemName: "pin.fill").font(.system(size: 8)).foregroundStyle(Soot.lime)
+                    Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Soot.lime)
                         .opacity(line.pinned ? 1 : 0)
                     Capsule().fill(Soot.ink).frame(width: line.name, height: 5)
                 }

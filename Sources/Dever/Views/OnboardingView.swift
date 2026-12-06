@@ -289,8 +289,7 @@ private struct ServiceRow: View {
             Spacer()
             if app.isConnected(service) {
                 // The one celebration of onboarding: the check mark lands with a small spring.
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Soot.lime)
-                    .font(.system(size: 18))
+                StatusMark(.done, size: .large)
                     .transition(Motion.reduced ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
                     .accessibilityLabel("\(service.label) connected")
             } else if flow != nil {
@@ -689,7 +688,7 @@ private struct DeverWindowCrop: View {
             if showsProjects {
                 ForEach(samples, id: \.name) { s in
                     HStack(spacing: 8) {
-                        Image(systemName: s.status.symbol).foregroundStyle(s.status.tint).imageScale(.small).frame(width: 14)
+                        if let glyph = s.status.glyph { StatusMark(glyph) } else { Color.clear.frame(width: 16, height: 16) }
                         Text(s.name).font(Theme.body).foregroundStyle(Theme.text).lineLimit(1)
                     }
                     .padding(.horizontal, 8).frame(height: 28)

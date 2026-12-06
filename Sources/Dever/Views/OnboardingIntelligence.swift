@@ -28,7 +28,7 @@ enum OnboardingIntelligence {
     /// model is there: off or not ready, the system may still have it to fetch. Never a word
     /// on speed or power: a summary keeps the Mac's chip busy for a second or three.
     static func terms(_ availability: IntelligenceAvailability) -> [(symbol: String, text: String)] {
-        var terms = [("cpu", "Runs on your Mac's own chip"), ("lock", "Nothing leaves it")]
+        var terms = [(Glyph.thisMac.symbol, "Runs on your Mac's own chip"), ("lock", "Nothing leaves it")]
         if availability == .available { terms.append(("checkmark.circle", "Nothing to install")) }
         return terms
     }
@@ -243,7 +243,7 @@ struct IntelligencePicture: View {
                 PipelineGlyph(state: .failing)
                 Text("CI failed on #128").font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink)
                 if failures {
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Soot.muted)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                 }
             }
             if failures {

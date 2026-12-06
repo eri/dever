@@ -100,12 +100,12 @@ struct PreviewPanel: View {
         }
     }
 
-    /// The panel's head: the globe, "Preview", the pull request's number (a link), the phase as
+    /// The panel's head: "Preview" (no tool's logo: no glyph), the pull request's number (a link), the phase as
     /// glyph and word with its age; `trailing` is what the phase offers. The pull request's
     /// title, the run and the protection live in the tooltip and under More.
     private func header<T: View>(@ViewBuilder trailing: @escaping () -> T) -> some View {
         let s = status
-        return PanelHeader(symbol: "globe", title: "Preview",
+        return PanelHeader(title: "Preview",
                            subtitle: project.previewPullNumber == nil ? "Follow a pull request's preview here" : nil, accessory: {
             if let number = project.previewPullNumber {
                 HoverLink(destination: s?.pull.url ?? URL(string: "https://github.com/\(app.previewRepository(for: project) ?? "")/pull/\(number)")!) {
@@ -123,7 +123,7 @@ struct PreviewPanel: View {
             }
             if let s {
                 HStack(spacing: 6) {
-                    PreviewPhaseGlyph(phase: s.phase, health: s.health, drifting: s.drift != nil, size: 13)
+                    PreviewPhaseGlyph(phase: s.phase, health: s.health, drifting: s.drift != nil)
                     Text(s.word).font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.ink)
                         .contentTransition(.opacity).motion(Motion.ui, fade: true, value: s.word)
                     if let at = s.updatedAt {
@@ -201,9 +201,10 @@ struct PreviewPanel: View {
 
     private func noteRow(_ note: String, failed: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: failed ? "exclamationmark.circle.fill" : "info.circle")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(failed ? Theme.negative : Soot.muted)
-                .padding(.top, 1).accessibilityHidden(true)
+            if failed { StatusMark(.alert) } else {
+                Image(systemName: "info.circle").font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.muted)
+                    .frame(width: 16, height: 16).accessibilityHidden(true)
+            }
             Text(note).font(.system(size: 13)).foregroundStyle(Soot.muted).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
@@ -211,12 +212,10 @@ struct PreviewPanel: View {
     }
 
     /// Hosts that answer on an old commit: why the preview stopped following, in the warning
-    /// tone (a triangle and a sentence, not the colour alone), and the way out.
+    /// tone (its round mark and a sentence, not the colour alone), and the way out.
     private func driftRow(_ s: PreviewStatus) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.chart3)
-                .accessibilityHidden(true)
+            StatusMark(.warning)
             Text(s.driftReason ?? "").font(.system(size: 13)).foregroundStyle(Soot.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -334,20 +333,23 @@ struct PreviewPhaseGlyph: View {
     var health: PreviewStatus.Health = .up
     /// Live on an older commit, or about to be: not drawn as live either (`PreviewStatus.drift`).
     var drifting = false
-    var size: CGFloat = 14
-    var body: some View {
-        let (symbol, tint): (String, Color) = switch phase {
-        case .live where health == .partlyDown: ("exclamationmark.triangle.fill", Theme.chart3)
-        case .live where health == .down: ("xmark.circle.fill", Theme.negative)
-        case .live where drifting: ("exclamationmark.triangle.fill", Theme.chart3)
-        case .live: ("checkmark.circle.fill", Theme.positive)
-        case .deploying, .updating: ("clock.fill", Theme.chart2)
-        case .deleting: ("clock.fill", Soot.muted)
-        case .failed: ("xmark.circle.fill", Theme.negative)
-        case .deleted: ("circle.dashed", Soot.muted)
-        case .notDeployed: ("circle.dotted", Soot.muted)
+
+    static func glyph(_ phase: PreviewStatus.Phase, health: PreviewStatus.Health = .up, drifting: Bool = false) -> StatusGlyph {
+        switch phase {
+        case .live where health == .partlyDown: .warning
+        case .live where health == .down: .failed
+        case .live where drifting: .warning
+        case .live: .done
+        case .deploying, .updating, .deleting: .waiting
+        case .failed: .failed
+        case .deleted, .notDeployed: .absent
         }
-        Image(systemName: symbol).font(.system(size: size, weight: .semibold)).foregroundStyle(tint)
+    }
+
+    var body: some View {
+        // Deleting is housekeeping, not progress the viewer waits for: drawn muted.
+        StatusMark(Self.glyph(phase, health: health, drifting: drifting), muted: phase == .deleting)
+            .accessibilityHidden(false)
             .accessibilityLabel("Preview \((phase == .live && health == .partlyDown ? "partly down" : phase == .live && health == .down ? "down" : phase == .live && drifting ? "live, not following the pull request" : phase.word.lowercased()))")
     }
 }
@@ -397,9 +399,9 @@ private struct ProductLink: View {
     }
 
     /// Shape and word together: a cross for the front, a warning for the API only.
-    private var problem: (symbol: String, tint: Color, word: String)? {
-        if frontUp == false { return ("xmark.circle.fill", Theme.negative, "down") }
-        if apiUp == false { return ("exclamationmark.triangle.fill", Theme.chart3, "API down") }
+    private var problem: (glyph: StatusGlyph, word: String)? {
+        if frontUp == false { return (.failed, "down") }
+        if apiUp == false { return (.warning, "API down") }
         return nil
     }
 
@@ -407,7 +409,7 @@ private struct ProductLink: View {
         let problem = problem
         ExternalLink(destination: url, tint: .ink, lift: Soot.ground) {
             HStack(spacing: 5) {
-                if let problem { Image(systemName: problem.symbol).foregroundStyle(problem.tint).accessibilityHidden(true) }
+                if let problem { StatusMark(problem.glyph) }
                 Text(product.label)
                 if let problem { Text(problem.word).fontWeight(.regular).foregroundStyle(Soot.muted) }
             }
@@ -450,7 +452,7 @@ private struct PodsStepper: View {
 
     private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .bold))
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
                 .frame(width: 30, height: 30)
         }
         .buttonStyle(IconButton(fill: nil, radius: Soot.radius))

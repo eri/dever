@@ -763,7 +763,7 @@ private struct CaughtUp: View {
             ZStack {
                 Circle().fill(Soot.lime.opacity(0.16)).frame(width: 52, height: 52)
                 Circle().fill(Soot.lime).frame(width: 34, height: 34)
-                Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Soot.limeInk)
+                Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Soot.limeInk)
             }
             .padding(.top, 10)
             .accessibilityHidden(true)
@@ -890,7 +890,7 @@ private struct ChannelAside: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            section("People", symbol: "person.2", count: people.count) {
+            section("People", count: people.count) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(allPeople ? people : Array(people.prefix(5)), id: \.user.id) { p in
                         HStack(spacing: 10) {
@@ -911,7 +911,7 @@ private struct ChannelAside: View {
                 }
             }
             if !links.isEmpty {
-                section("Links", symbol: "link", count: links.count) {
+                section("Links", count: links.count) {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(links.prefix(6).enumerated()), id: \.offset) { _, l in
                             let host = (l.url.host ?? "").replacingOccurrences(of: "www.", with: "")
@@ -940,7 +940,7 @@ private struct ChannelAside: View {
                 }
             }
             if !files.isEmpty {
-                section("Files", symbol: "paperclip", count: files.count) {
+                section("Files", count: files.count) {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(files.prefix(6), id: \.file.id) { f in AsideFileRow(file: f.file, date: f.message.date) }
                     }
@@ -954,10 +954,10 @@ private struct ChannelAside: View {
         .accessibilityLabel("About this conversation")
     }
 
-    private func section<Content: View>(_ title: String, symbol: String, count: Int, @ViewBuilder content: () -> Content) -> some View {
+    /// A group of the aside under its name and count; no glyph, it would only repeat the name.
+    private func section<Content: View>(_ title: String, count: Int, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.muted)
                 Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.ink).accessibilityAddTraits(.isHeader)
                 Text("\(count)").font(.system(size: 12)).foregroundStyle(Soot.muted).monospacedDigit()
             }
@@ -1290,7 +1290,7 @@ private struct ThreadPane: View {
                         Motion.run(Motion.ui) { proxy.scrollTo(Self.end, anchor: .bottom) }
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "arrow.down").font(.system(size: 9, weight: .bold))
+                            Image(systemName: "arrow.down").font(.system(size: 10, weight: .semibold))
                             Text("More replies").font(.system(size: 11, weight: .semibold))
                         }
                         .foregroundStyle(Soot.ink)
@@ -1529,7 +1529,7 @@ private struct MessageRow: View {
                                         .font(.system(size: 12, weight: .regular)).foregroundStyle(Soot.muted)
                                 }
                                 // In the room it leads to the pane; in the rail it turns down while the replies are open.
-                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                                     .rotationEffect(.degrees(threadShown && !Motion.reduced ? 90 : 0))
                             }
                         }
@@ -2100,7 +2100,7 @@ private struct LinkPreview: View {
                     // A quoted message: who, where, when; then its text with mentions resolved.
                     // Its `title` repeats the text with a date prefix, so it is left out.
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "quote.opening").font(.system(size: 9, weight: .bold)).foregroundStyle(Soot.muted)
+                        Image(systemName: "quote.opening").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                         Text(card.author_name ?? "Slack message").font(.system(size: 12, weight: .semibold)).foregroundStyle(Soot.ink)
                         Text([card.channel_name.map { "#\($0)" }, quotedDate].compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: 11)).foregroundStyle(Soot.muted).lineLimit(1)

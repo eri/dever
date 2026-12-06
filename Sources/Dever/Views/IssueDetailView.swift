@@ -104,7 +104,7 @@ struct IssueDetailView: View {
         HStack(spacing: 12) {
             Button { dismiss() } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
+                    Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
                     Text("Back")
                 }
                 .font(.system(size: 13, weight: .semibold))
@@ -190,23 +190,22 @@ struct IssueDetailView: View {
             assigneeMenu(current).disabled(frozen)
             if let due = current.dueDate, let text = LinearDate.short(due) {
                 let late = LinearDate.isPast(due)
-                signal(symbol: late ? "calendar.badge.exclamationmark" : "calendar", text: late ? "Due \(text) · late" : "Due \(text)",
-                       tint: late ? Theme.negative : nil, label: late ? "Due \(text), overdue" : "Due \(text)")
+                signal(symbol: Glyph.dueDate.symbol, status: late ? StatusGlyph.alert : nil, text: late ? "Due \(text) · late" : "Due \(text)",
+                       label: late ? "Due \(text), overdue" : "Due \(text)")
             }
             if !d.blockedBy.isEmpty {
                 let open = d.blockedBy.filter { $0.state.type != "completed" && $0.state.type != "canceled" }.count
                 let text = open == 0 ? "Was blocked, now clear"
                     : "Blocked by \(open) other \(open == 1 ? "issue" : "issues")"
                 Button { jumpToLinks() } label: {
-                    signal(symbol: "hand.raised.fill", text: text, tint: open == 0 ? nil : Theme.chart3, label: text)
+                    signal(status: open == 0 ? StatusGlyph.done : StatusGlyph.blocked, muted: open == 0, text: text, label: text)
                 }
                 .buttonStyle(RowButton(lift: .ground, radius: 8))
                 .help("Show the blocking issues")
                 .accessibilityHint("Scrolls to the linked issues")
             }
             if !subs.isEmpty {
-                signal(symbol: done == subs.count ? "checklist.checked" : "checklist", text: subsText,
-                       tint: nil, label: subsText) {
+                signal(symbol: done == subs.count ? "checklist.checked" : "checklist", text: subsText, label: subsText) {
                     MiniBar(fraction: Double(done + inQA) / Double(subs.count))
                 }
             }
@@ -218,10 +217,10 @@ struct IssueDetailView: View {
                 // and never in red once that copy is old.
                 if let key = PullFailure.key(url: entry.url.absoluteString), let readAt = PullFailure.failed(key, in: github) {
                     let stale = PullFailure.isStale(readAt)
-                    let chip = signal(symbol: "xmark.circle.fill", text: stale ? "#\(n) CI failed · read \(Brief.ago(readAt)) ago" : "#\(n) CI failed",
-                                      tint: stale ? nil : Theme.negative, label: "Pull request \(n), CI failed\(stale ? ", read \(Brief.ago(readAt)) ago" : "")") {
+                    let chip = signal(status: StatusGlyph.failed, muted: stale, text: stale ? "#\(n) CI failed · read \(Brief.ago(readAt)) ago" : "#\(n) CI failed",
+                                      label: "Pull request \(n), CI failed\(stale ? ", read \(Brief.ago(readAt)) ago" : "")") {
                         if explains {
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Soot.muted)
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                                 .rotationEffect(.degrees(why == key ? 180 : 0))
                         }
                     }
@@ -242,8 +241,8 @@ struct IssueDetailView: View {
                         chip
                     }
                 } else {
-                    signal(symbol: "arrow.triangle.pull", text: "#\(n) \(pull.state.label.lowercased())",
-                           tint: Theme.chart2, label: "Pull request \(n), \(pull.state.label)")
+                    signal(symbol: Glyph.pullRequest.symbol, text: "#\(n) \(pull.state.label.lowercased())",
+                           label: "Pull request \(n), \(pull.state.label)")
                 }
             }
           }
@@ -301,11 +300,18 @@ struct IssueDetailView: View {
     }
 
     /// A read-only fact in the signal strip: glyph, words, optional extra.
-    private func signal<Extra: View>(symbol: String, text: String, tint: Color?, label: String,
+    /// A fact about the issue as a quiet chip: a state draws its round mark (`status`, muted once
+    /// old), an object its outline glyph (`symbol`); a state wins when both are given.
+    private func signal<Extra: View>(symbol: String? = nil, status: StatusGlyph? = nil, muted: Bool = false, text: String, label: String,
                                      @ViewBuilder extra: () -> Extra = { EmptyView() }) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint ?? Soot.muted)
-            Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(tint == Theme.negative ? Theme.negative : Soot.ink)
+            if let status {
+                StatusMark(status, muted: muted)
+            } else if let symbol {
+                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.muted).accessibilityHidden(true)
+            }
+            Text(text).font(.system(size: 13, weight: .medium))
+                .foregroundStyle(status?.tone == .failure && !muted ? Theme.negative : Soot.ink)
             extra()
         }
         .padding(.horizontal, 10)
@@ -348,10 +354,10 @@ struct IssueDetailView: View {
 
                 }
             }
-            card(symbol: "doc.text", title: "Description") {
+            card(title: "Description") {
                 description(d)
             }
-            card(symbol: "bubble.left.and.bubble.right", title: "Activity") {
+            card(title: "Activity") {
                 activity(d)
             }
             linksCard(d)
@@ -367,7 +373,7 @@ struct IssueDetailView: View {
     private func sideColumn(_ d: LinearIssueDetail) -> some View {
         let current = row ?? d.asRow
         return VStack(alignment: .leading, spacing: 16) {
-            card(symbol: "info.circle", title: "Details") {
+            card(title: "Details") {
                 VStack(alignment: .leading, spacing: 18) {
                     if !current.labelList.isEmpty {
                         let labels = current.labelList
@@ -460,12 +466,10 @@ struct IssueDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// A block with a glyph and a name, the page's one container.
-    private func card<Content: View>(symbol: String, title: String, count: Int? = nil, @ViewBuilder content: () -> Content) -> some View {
+    /// A block with its name, the page's one container. No glyph: it would only repeat the title.
+    private func card<Content: View>(title: String, count: Int? = nil, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.muted)
-                    .accessibilityHidden(true)
                 Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Soot.ink)
                 if let count, count > 0 {
                     Text("\(count)").font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit()
@@ -574,12 +578,10 @@ struct IssueDetailView: View {
 
     private func noticeLine(_ n: (text: String, failed: Bool)) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: n.failed ? "exclamationmark.triangle.fill" : "checkmark")
-                .font(.system(size: 11, weight: .bold))
-            Text(n.text)
+            StatusMark(n.failed ? .alert : .done)
+            Text(n.text).foregroundStyle(n.failed ? Theme.negative : Soot.ink)
         }
         .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(n.failed ? Theme.negative : Soot.lime)
         .padding(.top, -12)
         .accessibilityAddTraits(.updatesFrequently)
     }
@@ -649,7 +651,7 @@ struct IssueDetailView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Text(descriptionExpanded ? "Show less" : "Show full description")
-                        Image(systemName: descriptionExpanded ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .bold))
+                        Image(systemName: descriptionExpanded ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .semibold))
                     }
                 }
                 .buttonStyle(TertiaryButton(tint: .lime, lift: Soot.ground))
@@ -684,7 +686,7 @@ struct IssueDetailView: View {
             return out
         }()
         if !groups.isEmpty {
-            card(symbol: "point.3.connected.trianglepath.dotted", title: "Linked issues", count: total) {
+            card(title: "Linked issues", count: total) {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(visible, id: \.1) { symbol, title, briefs, count in
                         VStack(alignment: .leading, spacing: 2) {
@@ -733,7 +735,7 @@ struct IssueDetailView: View {
         let banner = mergedPull(d)?.url.absoluteString
         let list = (d.attachments?.nodes ?? []).filter { $0.url != banner }
         if !list.isEmpty {
-            card(symbol: "paperclip", title: "Attachments", count: list.count > 1 ? list.count : nil) {
+            card(title: "Attachments", count: list.count > 1 ? list.count : nil) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(list) { a in
                         let pull = store.pullsByURL[a.url]

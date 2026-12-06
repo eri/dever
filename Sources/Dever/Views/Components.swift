@@ -12,23 +12,15 @@ extension ProjectStatus {
         }
     }
 
-    /// Small glyph for the sidebar, where a pill would be too loud.
-    var symbol: String {
+    /// The health's round mark; none while loading (a skeleton's job, not a glyph's).
+    var glyph: StatusGlyph? {
         switch self {
-        case .needsAttention: "exclamationmark.circle.fill"
-        case .quiet: "moon.fill"
-        case .onTrack: "checkmark.circle"
-        case .incomplete: "circle.dashed"
-        case .notConnected: "link"
-        case .loading: "circle.dotted"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .needsAttention: Theme.negative
-        case .quiet: Theme.chart3
-        case .onTrack, .incomplete, .notConnected, .loading: Theme.muted
+        case .needsAttention: .alert
+        case .quiet: .quiet
+        case .onTrack: .done
+        case .incomplete: .absent
+        case .notConnected: .unlinked
+        case .loading: nil
         }
     }
 }
@@ -46,14 +38,14 @@ struct PipelineBadge: View {
     let state: ProjectSnapshot.PipelineState
 
     var body: some View {
-        let (text, color, symbol): (String, Color, String) = switch state {
-        case .passing: ("Passing", Theme.positive, "checkmark.circle.fill")
-        case .failing: ("Failing", Theme.negative, "xmark.circle.fill")
-        case .running: ("Running", Theme.chart2, "clock")
-        case .unknown: ("No runs", Theme.muted, "")
+        let text = switch state {
+        case .passing: "Passing"
+        case .failing: "Failing"
+        case .running: "Running"
+        case .unknown: "No runs"
         }
         HStack(spacing: 4) {
-            if !symbol.isEmpty { Image(systemName: symbol).foregroundStyle(color).imageScale(.small) }
+            if state != .unknown { StatusMark(PipelineGlyph.glyph(state)) }
             Text(text).foregroundStyle(state == .failing ? Theme.negative : state == .unknown ? Theme.muted : Theme.text)
         }
         .accessibilityElement(children: .combine)
@@ -173,7 +165,7 @@ struct ErrorLabel: View {
         Label {
             Text(message).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.negative)
+            StatusMark(.alert)
         }
         .font(Theme.body)
     }

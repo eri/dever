@@ -31,13 +31,12 @@ struct PersonAvatar: View {
     }
 }
 
-/// Every block of the project page opens the same way: a tool's logo or a glyph in an 18 px
-/// slot, the title, one quiet line, and the action on the right ("Open ↗" to the tool, or
+/// Every block of the project page opens the same way: the tool's logo in an 18 px slot (or
+/// nothing, for a block no tool stands behind, like the preview), the title, one quiet line, and the action on the right ("Open ↗" to the tool, or
 /// whatever the block needs there). `leading` is for a control that must come before the
 /// logo (the Slack room's Back), `accessory` for a pill beside the title (the preview's #number).
 struct PanelHeader<Leading: View, Accessory: View, Trailing: View>: View {
     var service: ServiceKind?
-    var symbol: String?
     let title: String
     var subtitle: String?
     var link: URL?
@@ -50,7 +49,7 @@ struct PanelHeader<Leading: View, Accessory: View, Trailing: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             leading()
-            PanelGlyph(service: service, symbol: symbol)
+            if let service { PanelGlyph(service: service) }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Soot.ink)
@@ -83,47 +82,40 @@ struct PanelHeader<Leading: View, Accessory: View, Trailing: View>: View {
 }
 
 extension PanelHeader where Leading == EmptyView, Accessory == EmptyView, Trailing == EmptyView {
-    init(service: ServiceKind? = nil, symbol: String? = nil, title: String, subtitle: String? = nil,
+    init(service: ServiceKind? = nil, title: String, subtitle: String? = nil,
          link: URL? = nil, linkHelp: String? = nil) {
-        self.init(service: service, symbol: symbol, title: title, subtitle: subtitle, link: link, linkHelp: linkHelp,
+        self.init(service: service, title: title, subtitle: subtitle, link: link, linkHelp: linkHelp,
                   leading: { EmptyView() }, accessory: { EmptyView() }, trailing: { EmptyView() })
     }
 }
 
 extension PanelHeader where Leading == EmptyView, Accessory == EmptyView {
-    init(service: ServiceKind? = nil, symbol: String? = nil, title: String, subtitle: String? = nil,
+    init(service: ServiceKind? = nil, title: String, subtitle: String? = nil,
          link: URL? = nil, linkHelp: String? = nil, @ViewBuilder trailing: @escaping () -> Trailing) {
-        self.init(service: service, symbol: symbol, title: title, subtitle: subtitle, link: link, linkHelp: linkHelp,
+        self.init(service: service, title: title, subtitle: subtitle, link: link, linkHelp: linkHelp,
                   leading: { EmptyView() }, accessory: { EmptyView() }, trailing: trailing)
     }
 }
 
 extension PanelHeader where Leading == EmptyView {
-    init(service: ServiceKind? = nil, symbol: String? = nil, title: String, subtitle: String? = nil,
+    init(service: ServiceKind? = nil, title: String, subtitle: String? = nil,
          link: URL? = nil, linkHelp: String? = nil,
          @ViewBuilder accessory: @escaping () -> Accessory, @ViewBuilder trailing: @escaping () -> Trailing) {
-        self.init(service: service, symbol: symbol, title: title, subtitle: subtitle, link: link, linkHelp: linkHelp,
+        self.init(service: service, title: title, subtitle: subtitle, link: link, linkHelp: linkHelp,
                   leading: { EmptyView() }, accessory: accessory, trailing: trailing)
     }
 }
 
-/// The 18 px slot at the head of a panel: the tool's logo, or a glyph for what is not a tool
-/// (the preview's globe). Decorative: the title names the block.
+/// The 18 px slot at the head of a panel: the tool's logo, in its own colours. Decorative: the
+/// title names the block. A block no tool stands behind has no glyph at all.
 struct PanelGlyph: View {
-    var service: ServiceKind?
-    var symbol: String?
+    let service: ServiceKind
     var size: CGFloat = 18
 
     var body: some View {
-        Group {
-            if let service {
-                BrandLogo(service: service, size: size).foregroundStyle(Soot.ink)
-            } else if let symbol {
-                Image(systemName: symbol).font(.system(size: size * 0.8, weight: .semibold)).foregroundStyle(Soot.ink)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        BrandLogo(service: service, size: size).foregroundStyle(Soot.ink)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -132,7 +124,6 @@ struct PanelGlyph: View {
 /// No tile and no second logo: same flat row as the connect invitation (`ConnectPanelBody`).
 struct PanelEmpty: View {
     var service: ServiceKind?
-    var symbol: String?
     let line: String
     let primary: (title: String, action: () -> Void)
     var quiet: (title: String, action: () -> Void)? = nil
@@ -296,19 +287,21 @@ struct PullChip: View {
     var repository: String? = nil
     let url: URL
 
-    private var glyph: (symbol: String, tint: Color, word: String) {
+    /// What the pull request is: an object, so an outline glyph in the label's colour.
+    private var glyph: (symbol: String, word: String) {
         switch kind {
-        case .merged: ("arrow.triangle.merge", Theme.chart1, "merged")
-        case .open: ("arrow.triangle.pull", Theme.chart2, "open")
-        case .draft: ("pencil.line", Soot.muted, "draft")
+        case .merged: (Glyph.merged.symbol, "merged")
+        case .open: (Glyph.pullRequest.symbol, "open")
+        case .draft: (Glyph.edit.symbol, "draft")
         }
     }
 
-    private var run: (symbol: String, tint: Color, word: String)? {
+    /// How its checks went: a state, so a round mark.
+    private var run: (glyph: StatusGlyph, word: String)? {
         switch pipeline {
-        case .passing: ("checkmark.circle.fill", Theme.positive, "pipeline passing")
-        case .failing: ("xmark.circle.fill", Theme.negative, "pipeline failing")
-        case .running: ("clock.fill", Theme.chart2, "pipeline running")
+        case .passing: (.done, "pipeline passing")
+        case .failing: (.failed, "pipeline failing")
+        case .running: (.waiting, "pipeline running")
         default: nil
         }
     }
@@ -316,15 +309,13 @@ struct PullChip: View {
     var body: some View {
         Link(destination: url) {
             HStack(spacing: 4) {
-                Image(systemName: glyph.symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(glyph.tint)
+                Image(systemName: glyph.symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(Soot.muted)
                 if let repository {
                     Text(GitHubRepository.short(repository)).font(.system(size: 11, weight: .medium)).foregroundStyle(Soot.muted)
                         .lineLimit(1)
                 }
                 Text(verbatim: "#\(number)").font(.system(size: 11, weight: .medium)).foregroundStyle(Soot.ink).monospacedDigit()
-                if let run {
-                    Image(systemName: run.symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(run.tint)
-                }
+                if let run { StatusMark(run.glyph) }
             }
             .padding(.horizontal, 8)
             // The same quiet capsule as the row's other pills (in QA, Staging): a filled tone,
@@ -363,17 +354,22 @@ struct WorkTile<Value: Hashable, Content: View, Trailing: View>: View {
     }
 }
 
-/// The state of a pipeline run as a glyph with its word: shape and colour together.
+/// The state of a pipeline run as its round mark: shape and colour together.
 struct PipelineGlyph: View {
     let state: ProjectSnapshot.PipelineState
-    var body: some View {
-        let (symbol, tint, word): (String, Color, String) = switch state {
-        case .passing: ("checkmark.circle.fill", Theme.positive, "passing")
-        case .failing: ("xmark.circle.fill", Theme.negative, "failing")
-        case .running: ("clock.fill", Theme.chart2, "running")
-        case .unknown: ("circle.dashed", Soot.muted, "no runs")
+
+    static func glyph(_ state: ProjectSnapshot.PipelineState) -> StatusGlyph {
+        switch state {
+        case .passing: .done
+        case .failing: .failed
+        case .running: .waiting
+        case .unknown: .absent
         }
-        Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
-            .accessibilityLabel("Pipeline \(word)")
+    }
+
+    var body: some View {
+        StatusMark(Self.glyph(state))
+            .accessibilityHidden(false)
+            .accessibilityLabel("Pipeline \(Self.word(state))")
     }
 }

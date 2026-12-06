@@ -112,10 +112,7 @@ struct MarkDoneSheet: View {
             // After the mark: each line as it went.
             if on {
                 HStack(spacing: 12) {
-                    Image(systemName: failure == nil ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(failure == nil ? Soot.lime : Theme.negative)
-                        .frame(width: 18).accessibilityHidden(true)
+                    StatusMark(failure == nil ? .done : .alert, size: .row)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(step.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink)
                         Text(failure.map { "Not done: \($0)" } ?? "Done")
@@ -282,8 +279,7 @@ struct DoneUndoBar: View {
         ZStack {
             if let undo = completion.undo {
                 HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(Soot.lime)
-                        .accessibilityHidden(true)
+                    StatusMark(.done)
                     Text("\(undo.name) marked as done").font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
                     Button("Undo") {
                         Task { problem = await completion.undoDone(app: app) }
@@ -292,7 +288,7 @@ struct DoneUndoBar: View {
                     .help(undo.deletedPreview ? "Brings the project back. The preview stays deleted."
                                               : undo.movedLinear ? "Brings the project back, in Linear too" : "Brings the project back")
                     Button { completion.dismissUndo() } label: {
-                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).frame(width: 24, height: 24)
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 24, height: 24)
                     }
                     .buttonStyle(IconButton(fill: nil))
                     .accessibilityLabel("Dismiss")
@@ -331,7 +327,7 @@ struct DoneBadge: View {
     let date: Date
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+            StatusMark(.done)
             Text(ProjectCompletion.doneLabel(date)).font(.system(size: 12, weight: .medium))
         }
         .foregroundStyle(Theme.pillPositive.ink)

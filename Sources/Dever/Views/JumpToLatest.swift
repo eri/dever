@@ -60,7 +60,7 @@ private struct JumpPill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Soot.lime)
+                Image(systemName: "arrow.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.lime)
                 Text("Latest").font(.system(size: 12, weight: .semibold)).foregroundStyle(Soot.ink)
             }
             .padding(.horizontal, 12)

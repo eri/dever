@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// The services' official marks: Slack's four-colour mark (Wikimedia Commons, "Slack icon 2019"),
-/// and the Linear and GitHub marks from Simple Icons (CC0), drawn as templates so they take the
-/// surrounding text colour. Used only to name each integration.
+/// The services' official marks, in their own colours wherever they appear: Slack's four-colour
+/// mark (Wikimedia Commons, "Slack icon 2019"), Linear's in its indigo, and GitHub's (monochrome
+/// by its own guidelines) as a template that takes the ink. Linear and GitHub from Simple Icons
+/// (CC0). Used only to name each integration; never replaced by a glyph.
 struct BrandLogo: View {
     let service: ServiceKind
     var size: CGFloat = 20
@@ -11,7 +12,7 @@ struct BrandLogo: View {
     var body: some View {
         Image(nsImage: Self.image(service))
             .resizable()
-            .renderingMode(service == .slack ? .original : .template)
+            .renderingMode(service == .github ? .template : .original)
             .aspectRatio(contentMode: .fit)
             .frame(width: size, height: size)
             .accessibilityLabel("\(service.label) logo")
@@ -27,7 +28,7 @@ struct BrandLogo: View {
         case .github: githubSVG
         }
         let image = NSImage(data: Data(svg.utf8)) ?? NSImage()
-        image.isTemplate = service != .slack
+        image.isTemplate = service == .github
         cache[service] = image
         return image
     }
@@ -42,7 +43,7 @@ struct BrandLogo: View {
 """
 
     private static let linearSVG = """
-<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z"/></svg>
+<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#5E6AD2" d="M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z"/></svg>
 """
 
     private static let githubSVG = """

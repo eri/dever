@@ -1,24 +1,23 @@
 import SwiftUI
 
-/// A session's state as a dot: lime while it works, amber when it waits for the user, a check
-/// once it finished, muted when it is old or not started. Always beside its word.
+/// A session's state as its round mark, always beside its word: a question while it waits for
+/// the user, a check once it finished, "…" while it works (muted once it went quiet).
 private struct AgentStateDot: View {
     let session: AgentSession
     let now: Date
 
-    var body: some View {
-        Group {
-            switch session.state {
-            case .finished:
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.positive)
-            case .waiting:
-                Image(systemName: "questionmark.bubble.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.chart3)
-            default:
-                Circle().fill(session.state == .working && !session.stale(at: now) ? Soot.lime : Soot.muted).frame(width: 7, height: 7)
-            }
+    static func glyph(_ state: AgentSession.State) -> StatusGlyph {
+        switch state {
+        case .finished: .done
+        case .waiting: .question
+        case .working: .working
+        case .ready: .todo
+        case .ended: .absent
         }
-        .frame(width: 12, height: 12)
-        .accessibilityHidden(true)
+    }
+
+    var body: some View {
+        StatusMark(Self.glyph(session.state), muted: session.state == .working && session.stale(at: now))
     }
 }
 
@@ -55,7 +54,7 @@ struct AgentSessionLine: View {
                         Link(destination: link) {
                             HStack(spacing: 4) {
                                 Text("Open session")
-                                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold)).accessibilityHidden(true)
+                                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).accessibilityHidden(true)
                             }
                         }
                         .buttonStyle(TertiaryButton(tint: .lime, lift: lift, font: .system(size: 13, weight: .medium), height: 24))
@@ -180,9 +179,7 @@ struct AgentWorkRow: View {
                 Text(verbatim: issue.identifier).font(.system(size: 12, weight: .medium, design: .monospaced)).foregroundStyle(Soot.muted)
                 Text("·").foregroundStyle(Soot.muted)
             }
-            Image(systemName: waiting ? "questionmark.bubble.fill" : "checkmark.circle.fill").font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(waiting ? Theme.chart3 : Theme.positive)
-                .accessibilityHidden(true)
+            StatusMark(waiting ? .question : .done)
             Text(linksIssue ? "\(tool.label) · \(words)" : words).font(.system(size: 12, weight: waiting ? .semibold : .regular))
                 .foregroundStyle(waiting ? Soot.ink : Soot.muted)
         }
@@ -297,7 +294,7 @@ struct AgentWorkRow: View {
 
     private func done(_ text: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.positive).accessibilityHidden(true)
+            Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.positive).accessibilityHidden(true)
             Text(text).font(.system(size: 13)).foregroundStyle(Soot.muted)
         }
         .padding(.leading, 2)
@@ -306,7 +303,7 @@ struct AgentWorkRow: View {
     private func external(_ title: String, _ url: URL, primary: Bool) -> some View {
         let label = HStack(spacing: 5) {
             Text(title)
-            Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+            Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
         }
         return Group {
             if primary {

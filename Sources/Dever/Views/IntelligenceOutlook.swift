@@ -126,7 +126,7 @@ private struct PromisePicture: View {
             // A ticket: its state and identifier, a title, then a paragraph that runs the full width.
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 5) {
-                    Image(systemName: "circle.lefthalf.filled").font(.system(size: 9, weight: .semibold))
+                    Image(systemName: "circle.lefthalf.filled").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Theme.chart3)
                     RoundedRectangle(cornerRadius: 2).strokeBorder(Soot.edge.opacity(0.7)).frame(width: 30, height: 9)
                 }
@@ -142,9 +142,7 @@ private struct PromisePicture: View {
             HStack(spacing: 0) {
                 ForEach(0..<4, id: \.self) { step in
                     if step > 0 { Rectangle().fill(Soot.edge.opacity(0.4)).frame(width: 14, height: 1) }
-                    Image(systemName: step == 3 ? "xmark.circle.fill" : "checkmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(step == 3 ? Theme.negative : Soot.edge.opacity(0.6))
+                    StatusMark(step == 3 ? .failed : .done, size: .row, muted: step != 3)
                 }
             }
             .frame(height: 46)

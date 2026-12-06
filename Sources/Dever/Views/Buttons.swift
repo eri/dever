@@ -429,9 +429,9 @@ struct PrimarySegment: ButtonStyle {
     }
 }
 
-/// The same split button where it must stay quiet (Start | ⌄ on a row of a list): one part of a
-/// ground or surface tile without an edge, an ink tone on hover and press, the lime focus ring
-/// inside it. A disabled part dims its label.
+/// The same split button where it must stay quiet (Start | ⌄ on a row of a list, Open with | ⌄):
+/// one part of a ground or surface tile (with an edge where it stands alone), an ink tone on
+/// hover and press, the lime focus ring inside it. A disabled part dims its label.
 struct SecondarySegment: ButtonStyle {
     var open = false
     func makeBody(configuration: Configuration) -> some View {
@@ -541,7 +541,7 @@ struct ButtonGallery: View {
                     Button {} label: {
                         HStack(spacing: 6) {
                             Text("In progress").font(.system(size: 13, weight: .medium))
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Soot.muted)
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Soot.muted)
                         }
                         .padding(.horizontal, 10).frame(height: 30)
                     }
@@ -549,7 +549,7 @@ struct ButtonGallery: View {
                 }
                 row("Menu trigger · ⋯") {
                     Button {} label: {
-                        Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)).frame(width: 34, height: 34)
+                        Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).frame(width: 34, height: 34)
                     }
                     .buttonStyle(MenuTriggerButton())
                 }
@@ -568,14 +568,14 @@ struct ButtonGallery: View {
                     HStack(spacing: 0) {
                         Button {} label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                                Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
                                 Text("Add project").font(.system(size: 13, weight: .semibold))
                             }
                             .padding(.horizontal, 12)
                         }
                         .buttonStyle(PrimarySegment())
                         Rectangle().fill(Soot.limeInk.opacity(0.28)).frame(width: 1, height: 18)
-                        Button {} label: { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).frame(width: 32) }
+                        Button {} label: { Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).frame(width: 32) }
                             .buttonStyle(PrimarySegment())
                     }
                     .foregroundStyle(Soot.limeInk)
@@ -587,14 +587,14 @@ struct ButtonGallery: View {
                     HStack(spacing: 0) {
                         Button {} label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "play.fill").font(.system(size: 9, weight: .bold))
+                                Image(systemName: "play.fill").font(.system(size: 10, weight: .semibold))
                                 Text("Start").font(.system(size: 13, weight: .medium))
                             }
                             .padding(.horizontal, 10)
                         }
                         .buttonStyle(SecondarySegment())
                         Rectangle().fill(Soot.ink.opacity(0.14)).frame(width: 1, height: 14)
-                        Button {} label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).frame(width: 26) }
+                        Button {} label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).frame(width: 26) }
                             .buttonStyle(SecondarySegment())
                     }
                     .foregroundStyle(Soot.ink)

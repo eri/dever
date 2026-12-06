@@ -42,8 +42,8 @@ struct SettingsView: View {
             case .accounts: "link"
             case .repositories: "shippingbox"
             case .agents: "terminal"
-            case .overview: "list.bullet.rectangle"
-            case .appearance: "circle.lefthalf.filled"
+            case .overview: Glyph.overview.symbol
+            case .appearance: Glyph.appearance.symbol
             case .alerts: "bell"
             case .intelligence: "sparkles"
             case .launch: "power"
@@ -555,12 +555,12 @@ private struct ServiceRow: View {
     // The glyph top-right says the state; the words under it repeat it (1.4.1).
     @ViewBuilder private var stateGlyph: some View {
         if connected && !expired && trouble == nil {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 16)).foregroundStyle(Soot.lime)
-                .transition(.opacity).accessibilityHidden(true)
+            StatusMark(.done, size: .row).transition(.opacity)
+        } else if connected, trouble == .offline {
+            Image(systemName: Glyph.offline.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Soot.muted)
+                .frame(width: 18, height: 18).transition(.opacity).accessibilityHidden(true)
         } else if connected {
-            Image(systemName: trouble == .offline ? "wifi.slash" : "exclamationmark.circle.fill")
-                .font(.system(size: 16)).foregroundStyle(trouble == .offline ? Soot.muted : Theme.negative)
-                .transition(.opacity).accessibilityHidden(true)
+            StatusMark(.alert, size: .row).transition(.opacity)
         }
     }
 
@@ -670,7 +670,7 @@ private struct ServiceRow: View {
         Button { setMenu(!menuOpen) } label: {
             HStack(spacing: 6) {
                 stateGlyph
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Soot.muted)
                     .rotationEffect(.degrees(menuOpen ? 180 : 0))
                     .motion(Motion.ui, value: menuOpen)
@@ -1540,7 +1540,7 @@ private struct AgentsSection: View {
             .padding(.top, 20)
             // The one sentence about what following means, short enough to be read.
             HStack(spacing: 7) {
-                Image(systemName: "lock.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.lime)
+                Image(systemName: Glyph.local.symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.muted)
                     .accessibilityHidden(true)
                 Text("Following stays on this Mac. Project context goes to the agent only when it asks.")
                     .font(.system(size: 13)).foregroundStyle(Soot.ink.opacity(0.85))
@@ -1805,15 +1805,14 @@ private struct UsageProblem: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.negative)
-                    .accessibilityHidden(true)
+                StatusMark(.alert)
                 Text(text).font(.system(size: 12)).foregroundStyle(Soot.ink).fixedSize(horizontal: false, vertical: true)
             }
             if let detail, !detail.isEmpty {
                 Button { Motion.run(Motion.ui, fade: true) { open.toggle() } } label: {
                     HStack(spacing: 4) {
                         Text(open ? "Hide details" : "Details")
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
                             .rotationEffect(.degrees(open ? 180 : 0)).accessibilityHidden(true)
                     }
                 }

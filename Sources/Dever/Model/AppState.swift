@@ -11,13 +11,6 @@ enum ServiceKind: String, CaseIterable, Identifiable, Codable {
         case .github: "GitHub"
         }
     }
-    var symbol: String {
-        switch self {
-        case .slack: "number"
-        case .linear: "checklist"
-        case .github: "chevron.left.forwardslash.chevron.right"
-        }
-    }
 }
 
 enum AppError: LocalizedError {

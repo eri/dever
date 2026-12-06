@@ -479,7 +479,7 @@ struct ChoiceThumb: View {
                     .frame(width: 56, height: 36)
             case .create:
                 rows(accent: nil)
-                Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Soot.limeInk)
+                Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.limeInk)
                     .frame(width: 22, height: 22).background(Soot.lime, in: Circle())
                     .offset(x: 24, y: 14)
             case .existing:
@@ -488,7 +488,7 @@ struct ChoiceThumb: View {
                 rows(accent: 1, check: true)
             case .symbol(let name):
                 rows(accent: nil)
-                Image(systemName: name).font(.system(size: 11, weight: .bold)).foregroundStyle(Soot.limeInk)
+                Image(systemName: name).font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.limeInk)
                     .frame(width: 22, height: 22).background(Soot.lime, in: Circle())
                     .offset(x: 24, y: 14)
             }
@@ -891,7 +891,7 @@ private struct PickerRow: View {
                 }
                 Spacer(minLength: 8)
                 if selected {
-                    Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Soot.lime)
+                    Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Soot.lime)
                 }
             }
             .padding(.horizontal, 12)

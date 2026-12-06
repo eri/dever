@@ -355,8 +355,9 @@ struct ContentView: View {
                 .frame(width: 36, height: 36)
                 .background(PersonTint.color(for: p.name), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .topTrailing) {
-                    if status == .needsAttention || status == .quiet {
-                        Circle().fill(status.tint).frame(width: 10, height: 10)
+                    // A dot, like an unread badge, in the tone of the health's mark; the label says it.
+                    if status == .needsAttention || status == .quiet, let glyph = status.glyph {
+                        Circle().fill(glyph.tone.color).frame(width: 10, height: 10)
                             .overlay(Circle().strokeBorder(Theme.frame, lineWidth: 2))
                             .offset(x: 3, y: -3)
                     }
@@ -514,7 +515,7 @@ private struct RailMenu: View {
     var body: some View {
         MenuPanel(label: "\(project.name) menu") {
             MenuPanelHead(title: project.name, detail: unread.map { $0 > 0 ? "\($0) unread in Slack" : "Nothing unread" })
-            MenuPanelRow(symbol: "slider.horizontal.3", title: "Edit project", action: edit)
+            MenuPanelRow(symbol: Glyph.edit.symbol, title: "Edit project", action: edit)
             MenuPanelRow(symbol: project.favorite == true ? "pin.slash" : "pin",
                          title: project.favorite == true ? "Unpin from top" : "Pin to top") {
                 app.setFavorite(project, project.favorite != true)
