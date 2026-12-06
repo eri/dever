@@ -56,8 +56,9 @@ struct AgentStartMenu: View {
     var fill: Color = Soot.surface
     /// The corner of the trigger the menu hangs from: trailing on a tile's right edge, leading in a narrow column.
     var edge: Alignment = .topTrailing
-    /// On a row of a list: a short "Start" with the agent's mark, lower and without an edge. Its
-    /// accessible name stays the full one.
+    /// On a row of a list: the split button in its quiet tone (`SecondarySegment`), a short "Start"
+    /// with the agent's mark and its chevron in one tile without an edge. Its accessible name
+    /// stays the full one.
     var quiet = false
     /// Open, for the caller to raise the tile above the rows the menu hangs over.
     @Binding var open: Bool
@@ -101,7 +102,7 @@ struct AgentStartMenu: View {
     private var verb: String { quiet ? (title.split(separator: " ").first.map(String.init) ?? title) : title }
 
     var body: some View {
-        HStack(spacing: quiet ? 2 : 4) {
+        HStack(spacing: quiet ? 0 : 4) {
             if let picked {
                 let tool = picked.tool
                 Button { start(tool) } label: {
@@ -118,13 +119,14 @@ struct AgentStartMenu: View {
                     .padding(.leading, quiet ? 8 : 10).padding(.trailing, quiet ? 10 : 14)
                     .frame(height: height)
                 }
-                .buttonStyle(MenuTriggerButton(fill: fill, edge: !quiet))
+                .modifier(Face(quiet: quiet, open: false, fill: fill))
                 .disabled(busy != nil || !ready)
                 .accessibilityLabel("\(title) \(tool.label)")
                 .help([choice == .mostLeft ? "\(tool.label) has the most usage left: \(picked.reason)" : nil,
                        branch.map { "Opens \(tool.label) on a worktree of \($0), the brief filled in and not sent" } ?? "Linear gives no branch for this issue",
                        usage.entries[tool]?.usage.map { "\(tool.label): \($0.line(at: Date()))" }].compactMap { $0 }.joined(separator: "\n"))
-                chevron.frame(width: quiet ? 24 : 30, height: height)
+                if quiet { Rectangle().fill(Soot.ink.opacity(0.14)).frame(width: 1, height: 14).accessibilityHidden(true) }
+                chevron.frame(width: quiet ? 26 : 30, height: height)
             } else {
                 HStack(spacing: 6) {
                     Text(busy.map { "Opening \($0.label)…" } ?? (quiet ? verb : "\(title) an agent")).lineLimit(1)
@@ -133,10 +135,11 @@ struct AgentStartMenu: View {
                 .font(font)
                 .padding(.horizontal, quiet ? 10 : 14)
                 .frame(height: height)
-                .modifier(Trigger(open: open, fill: fill, edge: !quiet, label: "\(title) a coding agent", hint: "Shows the agents") { set(!open) })
+                .modifier(Trigger(open: open, fill: fill, quiet: quiet, label: "\(title) a coding agent", hint: "Shows the agents") { set(!open) })
                 .disabled(busy != nil)
             }
         }
+        .modifier(Track(on: quiet, fill: fill, height: height))
         .overlay(alignment: edge) {
             if open {
                 menu
@@ -167,7 +170,7 @@ struct AgentStartMenu: View {
     private var chevron: some View {
         chevronGlyph
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(Trigger(open: open, fill: fill, edge: !quiet, label: "\(title) another agent", hint: "Shows the other agents") { set(!open) })
+            .modifier(Trigger(open: open, fill: fill, quiet: quiet, label: "\(title) another agent", hint: "Shows the other agents") { set(!open) })
             .disabled(busy != nil)
             .help("Another agent, this time")
     }
@@ -176,17 +179,42 @@ struct AgentStartMenu: View {
     private struct Trigger: ViewModifier {
         let open: Bool
         let fill: Color
-        var edge = true
+        var quiet = false
         let label: String
         let hint: String
         let action: () -> Void
         func body(content: Content) -> some View {
             Button(action: action) { content }
-                .buttonStyle(MenuTriggerButton(open: open, fill: fill, edge: edge))
+                .modifier(Face(quiet: quiet, open: open, fill: fill))
                 .keepsMenuOpen()
                 .accessibilityLabel(label)
                 .accessibilityHint(hint)
                 .accessibilityAddTraits(open ? .isSelected : [])
+        }
+    }
+
+    /// A part's role: a menu trigger of its own, or a segment of the quiet split button.
+    private struct Face: ViewModifier {
+        let quiet: Bool
+        let open: Bool
+        let fill: Color
+        func body(content: Content) -> some View {
+            if quiet { content.buttonStyle(SecondarySegment(open: open)) }
+            else { content.buttonStyle(MenuTriggerButton(open: open, fill: fill)) }
+        }
+    }
+
+    /// The tile the quiet split button's parts share.
+    private struct Track: ViewModifier {
+        let on: Bool
+        let fill: Color
+        let height: CGFloat
+        func body(content: Content) -> some View {
+            if on {
+                content.foregroundStyle(Soot.ink).frame(height: height)
+                    .background(fill, in: RoundedRectangle(cornerRadius: Soot.radius))
+                    .clipShape(RoundedRectangle(cornerRadius: Soot.radius))
+            } else { content }
         }
     }
 

@@ -35,6 +35,7 @@ on lime the label's ink is used instead (8 % / 16 %).
 | Row | `RowButton(lift:radius:)` | the row's height (36–64) | the row's | none | lift one tone (`.ground` 70 %, `.surface`, `.tone` ink 6 %) | lift solid / ink 12 %, no scale | 50 % opacity |
 | Menu trigger | `MenuTriggerButton(open:fill:radius:edge:)` | 30–40 | label's | surface fill, edge | + ink 6 % | + ink 12 % | muted |
 | Primary segment | `PrimarySegment(open:)` | 34 (the split Add project) | 13 semibold | part of a lime capsule | limeInk 8 % | limeInk 16 % | inherits the capsule's lime (not disabled anywhere) |
+| Secondary segment | `SecondarySegment(open:)` | 28 (the split Start on a row of the Agents list) | 13 medium | part of a ground tile without an edge, ink label | ink 8 % | ink 16 % | label at 50 % |
 
 Rules shared by every role: radius `Soot.radius` (8) for tiles, capsule for chips and text
 pills, `Soot.fieldRadius` (10) for rows that sit in a sheet; focus ring 2px lime 3px outside

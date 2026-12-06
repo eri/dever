@@ -429,9 +429,22 @@ struct PrimarySegment: ButtonStyle {
     }
 }
 
+/// The same split button where it must stay quiet (Start | ⌄ on a row of a list): one part of a
+/// ground or surface tile without an edge, an ink tone on hover and press, the lime focus ring
+/// inside it. A disabled part dims its label.
+struct SecondarySegment: ButtonStyle {
+    var open = false
+    func makeBody(configuration: Configuration) -> some View {
+        PrimarySegmentBody(configuration: configuration, open: open, ink: Soot.ink, ring: Soot.lime, dims: true)
+    }
+}
+
 private struct PrimarySegmentBody: View {
     let configuration: ButtonStyleConfiguration
     let open: Bool
+    var ink = Soot.limeInk
+    var ring = Soot.limeInk
+    var dims = false
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
@@ -443,9 +456,10 @@ private struct PrimarySegmentBody: View {
         let pressed = override?.pressed ?? configuration.isPressed
         let focused = override?.focused ?? (isFocused && keyboard.active)
         configuration.label
+            .opacity(dims && !isEnabled ? 0.5 : 1)
             .frame(maxHeight: .infinity)
-            .background(Soot.limeInk.opacity(pressed ? 0.16 : hover || open ? 0.08 : 0))
-            .overlay(RoundedRectangle(cornerRadius: Soot.radius - 2).strokeBorder(Soot.limeInk, lineWidth: 2)
+            .background(ink.opacity(pressed ? 0.16 : hover || open ? 0.08 : 0))
+            .overlay(RoundedRectangle(cornerRadius: Soot.radius - 2).strokeBorder(ring, lineWidth: 2)
                 .padding(2).opacity(focused ? 1 : 0))
             .contentShape(Rectangle())
             .motion(Buttons.hover, fade: true, value: hover)
@@ -569,6 +583,26 @@ struct ButtonGallery: View {
                     .background(Soot.lime, in: RoundedRectangle(cornerRadius: Soot.radius))
                     .clipShape(RoundedRectangle(cornerRadius: Soot.radius))
                 }
+                row("Secondary segment") {
+                    HStack(spacing: 0) {
+                        Button {} label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "play.fill").font(.system(size: 9, weight: .bold))
+                                Text("Start").font(.system(size: 13, weight: .medium))
+                            }
+                            .padding(.horizontal, 10)
+                        }
+                        .buttonStyle(SecondarySegment())
+                        Rectangle().fill(Soot.ink.opacity(0.14)).frame(width: 1, height: 14)
+                        Button {} label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).frame(width: 26) }
+                            .buttonStyle(SecondarySegment())
+                    }
+                    .foregroundStyle(Soot.ink)
+                    .frame(height: 28)
+                    .background(Soot.ground, in: RoundedRectangle(cornerRadius: Soot.radius))
+                    .clipShape(RoundedRectangle(cornerRadius: Soot.radius))
+                    .padding(8).background(Soot.surface, in: RoundedRectangle(cornerRadius: 12))
+                }
             }
         }
         .padding(32)
@@ -691,6 +725,7 @@ private struct SootTip: ViewModifier {
     let title: String
     let detail: String?
     let forced: Bool
+    var enabled = true
     @State private var hovering = false
     @State private var shown = false
     @State private var delay: Task<Void, Never>?
@@ -711,8 +746,32 @@ private struct SootTip: ViewModifier {
             }
             .onDisappear { delay?.cancel(); shown = false }
             .anchorPreference(key: TipKey.self, value: .bounds) { anchor in
-                shown || forced ? TipRequest(title: title, detail: detail, anchor: anchor) : nil
+                enabled && (shown || forced) ? TipRequest(title: title, detail: detail, anchor: anchor) : nil
             }
+    }
+}
+
+/// The whole of a one-line text as a tip, only while the line is cut short: `text` is measured
+/// at its full width against the width the view was given.
+private struct TruncationTip: ViewModifier {
+    let text: Text
+    let title: String
+    @State private var cut = false
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                GeometryReader { given in
+                    text.lineLimit(1).fixedSize().hidden()
+                        .background {
+                            GeometryReader { whole in
+                                Color.clear.task(id: [whole.size.width, given.size.width]) { cut = whole.size.width > given.size.width + 0.5 }
+                            }
+                        }
+                }
+                .accessibilityHidden(true)
+            }
+            .modifier(SootTip(title: title, detail: nil, forced: false, enabled: cut))
     }
 }
 
@@ -758,6 +817,12 @@ extension View {
     /// A tooltip in the app's style, shown beside the view by the enclosing `tipHost()`.
     func sootTip(_ title: String, detail: String? = nil, forced: Bool = false) -> some View {
         modifier(SootTip(title: title, detail: detail, forced: forced))
+    }
+
+    /// On a one-line text that may be cut short: its whole content as a tip, only while it is cut.
+    /// `text` is the same text with the same font, to be measured.
+    func sootTip(whenCut text: Text, title: String) -> some View {
+        modifier(TruncationTip(text: text, title: title))
     }
 
     /// Draws the tips its descendants ask for, beside them, over everything in this view.

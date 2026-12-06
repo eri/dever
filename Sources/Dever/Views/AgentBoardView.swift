@@ -151,9 +151,10 @@ struct AgentBoardView: View {
 
     private func title(_ issue: LinearIssue, weight: Font.Weight, ink: Color = Soot.ink) -> some View {
         HStack(spacing: 8) {
-            Text(MarkdownTheme.inline(issue.title, size: 14)).font(.system(size: 14, weight: weight))
-                .foregroundStyle(ink).lineLimit(1)
-            IDPill(text: issue.identifier)
+            let text = Text(MarkdownTheme.inline(issue.title, size: 14)).font(.system(size: 14, weight: weight))
+            text.foregroundStyle(ink).lineLimit(1)
+                .sootTip(whenCut: text, title: issue.title)
+            IDPill(text: issue.identifier).fixedSize()
         }
     }
 
