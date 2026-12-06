@@ -1,7 +1,7 @@
 import Foundation
 
-/// What the Releases screen reads from GitHub (`ReleaseStore.refreshFeed`): the heads (under a
-/// kilobyte, every poll), then, only when one of them moved, the pull requests merged into
+/// What the Releases screen reads from GitHub (`ReleaseStore.refreshFeed`): the heads (under two
+/// kilobytes, every poll), then, only when one of them moved, the pull requests merged into
 /// staging and production and the published versions.
 extension GitHubClient {
     private struct ReleasePullNode: Decodable {
@@ -39,7 +39,7 @@ extension GitHubClient {
         return ["owner": parts.first ?? "", "name": parts.count > 1 ? parts[1] : ""]
     }
 
-    /// The two branches' heads, how far production is ahead of staging, the latest QA tags and
+    /// The two branches' heads, the commits only production has, the last staging build, the latest QA tags and
     /// the open release pull request: what tells whether anything moved.
     func releaseHeads(_ repo: String, staging: String, production: String, tagPrefix: String) async throws -> ReleaseBoard.Heads {
         struct Answer: Decodable {
@@ -51,10 +51,15 @@ extension GitHubClient {
                     /// An annotated tag points at a tag object, which points at the commit.
                     var target: Inner?
                 }
-                struct Comparison: Decodable { var aheadBy: Int }
+                struct Comparison: Decodable { struct Commits: Decodable { struct Node: Decodable { var oid: String }; var nodes: [Node] }; var commits: Commits? }
                 struct Branch: Decodable { var target: Target?; var compare: Comparison? }
                 struct Tags: Decodable { struct Node: Decodable { var name: String; var target: Target? }; var nodes: [Node] }
                 struct Open: Decodable { struct Node: Decodable { var number: Int; var url: String }; var nodes: [Node] }
+                struct Builds: Decodable {
+                    struct Node: Decodable { var tagName: String; var isPrerelease: Bool; var isDraft: Bool; var tagCommit: Target? }
+                    var nodes: [Node]
+                }
+                var builds: Builds?
                 var staging: Branch?
                 var production: Branch?
                 var tags: Tags?
@@ -71,16 +76,17 @@ extension GitHubClient {
         let answer = try await graphql("""
         query($owner: String!, $name: String!, $staging: String!, $production: String!, $productionName: String!, $stagingName: String!, $prefix: String!) {
           repository(owner: $owner, name: $name) {
-            staging: ref(qualifiedName: $staging) { target { oid } compare(headRef: $productionName) { aheadBy } }
+            staging: ref(qualifiedName: $staging) { target { oid } compare(headRef: $productionName) { commits(last: 20) { nodes { oid } } } }
             production: ref(qualifiedName: $production) { target { oid } }
             tags: refs(refPrefix: "refs/tags/", query: $prefix, first: 5, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
               nodes { name target { oid ... on Commit { committedDate } ... on Tag { target { oid ... on Commit { committedDate } } } } } }
             open: pullRequests(baseRefName: $productionName, headRefName: $stagingName, states: OPEN, first: 1) { nodes { number url } }
+            builds: releases(first: 3, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { tagName isPrerelease isDraft tagCommit { oid committedDate } } }
           } }
         """, variables: variables, as: Answer.self)
         guard let r = answer.repository else { throw AppError.message("GitHub: \(repo) not found, or this account cannot see it") }
         var heads = ReleaseBoard.Heads(staging: r.staging?.target?.oid, production: r.production?.target?.oid)
-        heads.productionAhead = r.staging?.compare?.aheadBy ?? 0
+        heads.productionOnly = r.staging?.compare?.commits?.nodes.map(\.oid) ?? []
         heads.tags = (r.tags?.nodes ?? []).compactMap { node in
             // `query` matches anywhere in the name: only the tags that start with the prefix count.
             guard node.name.hasPrefix(tagPrefix), let target = node.target else { return nil }
@@ -88,6 +94,12 @@ extension GitHubClient {
             let date = (target.target?.committedDate ?? target.committedDate).flatMap(Self.isoDate)
             guard let sha, let date else { return nil }
             return ReleaseBoard.Tag(name: node.name, sha: sha, date: date)
+        }
+        // No tag from QA: the last staging build (a published prerelease) says how far staging was
+        // deployed, the nearest thing to "tested up to" a repository without the tag can tell.
+        if heads.tags.isEmpty, let build = r.builds?.nodes.first(where: { $0.isPrerelease && !$0.isDraft }),
+           let sha = build.tagCommit?.oid, let date = build.tagCommit?.committedDate.flatMap(Self.isoDate) {
+            heads.tags = [.init(name: build.tagName, sha: sha, date: date)]
         }
         if let open = r.open?.nodes.first, let url = URL(string: open.url) { heads.openRelease = .init(number: open.number, url: url) }
         return heads
@@ -102,7 +114,7 @@ extension GitHubClient {
     }
 
     /// The 100 pull requests merged into staging that changed last, the 30 merged into production
-    /// and the 50 latest published versions: one request, about 40 kB.
+    /// and the 50 latest published versions: one request, about 50 kB.
     func releasePage(_ repo: String, staging: String, production: String) async throws -> ReleasePage {
         struct Answer: Decodable {
             struct Repo: Decodable {
@@ -113,6 +125,7 @@ extension GitHubClient {
                 var staged: ReleasePullPage
                 var shipped: ReleasePullPage
                 var releases: Releases?
+                var latestRelease: Releases.Node?
             }
             var repository: Repo?
         }
@@ -125,10 +138,15 @@ extension GitHubClient {
             pageInfo { hasNextPage endCursor } nodes { \(Self.pullFields) } }
           shipped: pullRequests(baseRefName: $production, states: MERGED, first: 30, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { \(Self.pullFields) } }
           releases(first: 50, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { tagName publishedAt isPrerelease isDraft } }
+          latestRelease { tagName publishedAt isPrerelease isDraft }
         } }
         """, variables: variables, as: Answer.self)
         guard let r = answer.repository else { throw AppError.message("GitHub: \(repo) not found, or this account cannot see it") }
-        let versions = (r.releases?.nodes ?? []).compactMap { node -> ReleaseBoard.Version? in
+        // Where every staging build publishes a prerelease, the 50 latest hold no version at all:
+        // `latestRelease` (never a prerelease) names at least the last one.
+        var listed = r.releases?.nodes ?? []
+        if let latest = r.latestRelease, !listed.contains(where: { $0.tagName == latest.tagName }) { listed.append(latest) }
+        let versions = listed.compactMap { node -> ReleaseBoard.Version? in
             guard !node.isPrerelease, !node.isDraft, let date = node.publishedAt.flatMap(Self.isoDate) else { return nil }
             return .init(name: node.tagName, date: date)
         }

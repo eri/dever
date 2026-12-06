@@ -159,26 +159,62 @@ struct SystemLanguageModelClient: LanguageModel {
     }
 }
 
-/// The one door to the model: one generation at a time (the framework refuses concurrent
-/// requests, and the chip is shared with the system), what is on screen before what is not.
+/// The one door to the models: one generation at a time (the framework refuses concurrent
+/// requests, the chip is shared with the system, and two models at once would double the memory),
+/// what is on screen before what is not, and each feature on the model that does it best.
 actor Intelligence {
-    static let shared = Intelligence(model: SystemLanguageModelClient())
+    static let shared = Intelligence(model: SystemLanguageModelClient(),
+                                     local: LocalLanguageModel(location: { LocalLanguageModel.developmentLocation }))
 
     enum Priority: Int, Sendable { case background, onScreen }
 
+    /// Which model a feature runs on.
+    enum Route: Equatable, Sendable { case system, local }
+
+    /// The system model, Apple's.
     let model: LanguageModel
+    /// Local Intelligence, Gemma 4 E4B run by Dever; unavailable until downloaded.
+    let local: LanguageModel?
     private var busy = false
     private var waiting: [(priority: Priority, resume: CheckedContinuation<Void, Never>)] = []
 
-    init(model: LanguageModel) { self.model = model }
+    init(model: LanguageModel, local: LanguageModel? = nil) {
+        self.model = model
+        self.local = local
+    }
 
-    /// Runs `work` alone on the model, after anything of higher priority already waiting.
-    func perform<T: Sendable>(_ priority: Priority,
+    /// Where `feature` runs, or nil where no model can run it now. Local Intelligence takes
+    /// every feature once installed (better and faster on all of them, docs/local-model-benchmark.md
+    /// section 4); the issue summary exists only there, out of the system model's reach.
+    nonisolated static func route(_ feature: IntelligenceFeature, system: IntelligenceAvailability,
+                                  local: IntelligenceAvailability) -> Route? {
+        if local == .available, feature != .detectedMentions { return .local }
+        if feature == .issueSummary { return nil }
+        return system == .available ? .system : nil
+    }
+
+    nonisolated func route(_ feature: IntelligenceFeature) -> Route? {
+        Self.route(feature, system: model.availability, local: local?.availability ?? .unsupported)
+    }
+
+    /// Runs `work` alone on the model `feature` is routed to (the system model when no feature
+    /// is named), after anything of higher priority already waiting.
+    func perform<T: Sendable>(_ priority: Priority, for feature: IntelligenceFeature? = nil,
                               _ work: @Sendable (LanguageModel) async throws -> T) async throws -> T {
-        guard model.availability == .available else { throw IntelligenceError.unavailable }
+        let chosen: LanguageModel
+        if let feature {
+            switch route(feature) {
+            case .system: chosen = model
+            case .local: chosen = local ?? model
+            case nil: throw IntelligenceError.unavailable
+            }
+        } else {
+            guard model.availability == .available else { throw IntelligenceError.unavailable }
+            chosen = model
+        }
         await acquire(priority)
         defer { release() }
-        return try await work(model)
+        return try await work(chosen)
     }
 
     private func acquire(_ priority: Priority) async {

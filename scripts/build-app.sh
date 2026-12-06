@@ -19,6 +19,11 @@ APP="build/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Dever"
+# The packages' resources, MLX's compiled shaders among them (mlx-swift_Cmlx.bundle/…/default.metallib,
+# found by MLX in any bundle's Resources). Building them needs Xcode's Metal Toolchain (docs/DEVELOPMENT.md).
+for bundle in "$(dirname "$BIN")"/*.bundle(N); do cp -R "$bundle" "$APP/Contents/Resources/"; done
+[[ -f "$APP/Contents/Resources/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib" ]] \
+  || { echo "❌ MLX's shaders were not built: run xcodebuild -downloadComponent MetalToolchain" >&2; exit 1; }
 [[ -f assets/AppIcon.icns ]] || ./scripts/make-icon.sh
 if [[ "${CANARY:-0}" == "1" ]]; then
   # The same icon, its mark canary yellow instead of lime.

@@ -22,8 +22,8 @@ enum Snapshotter {
         screens.append(("settings", .settings))
         // With a made-up agent session, the agents' board too.
         if ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_AGENT_SESSION"] != nil { screens.append(("agents", .agents)) }
-        // On made-up data (Canary, or DEVER_SNAPSHOT_RELEASES), the Releases screen too.
-        if ReleaseDemo.isOn { screens.append(("releases", .releases)) }
+        // On made-up data (Canary, or DEVER_SNAPSHOT_RELEASES), the Releases screen too; `live` is the real one.
+        if ReleaseDemo.isOn || ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_RELEASES"] == "live" { screens.append(("releases", .releases)) }
 
         // Let the first refresh land before the first picture; DEVER_SNAPSHOT_WAIT=0 captures
         // the loading state instead.

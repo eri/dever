@@ -461,6 +461,15 @@ Summaries
   enum the rest of the app can read on macOS 14; a serial queue with two priorities (on screen,
   background); one function per use, each with its instructions, its `@Generable` output and its input
   budget. Token counts with `tokenCount(for:)` where it exists, a character estimate before 26.4.
+- `Services/LocalLanguageModel.swift`: Local Intelligence, Gemma 4 E4B run in Dever's process through
+  MLX (`mlx-swift-lm`, pinned), and the only file that imports MLX. The same `LanguageModel` protocol:
+  each guided answer is forced to a JSON Schema (`AnswerShape`, the same fields and words as the
+  system model's `@Generable` types, given to the model after the feature's instructions), greedy, so
+  the same input gives the same answer. Loaded on first use and let go after three minutes without use
+  (`ResidentModel`): about 4.5 GB while loaded, nothing after. Its context is held to 8,192 tokens.
+- `Intelligence` routes each feature to a model (`Intelligence.route`): Local Intelligence takes every
+  feature once installed; without it the system model keeps what it did, and the issue summary, out
+  of its reach, is silent. One queue for both models: never two generations at once.
 - `Model/IntelligenceStore.swift`: app-lifetime, in memory (summaries of long messages also in
   `Model/SummaryCache.swift`, a file, until read or old). Holds what the model wrote by key
   (summaries, failure explanations); views read it, never call the model (rule 1 of CLAUDE.md).

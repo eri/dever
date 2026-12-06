@@ -9,7 +9,8 @@ import Foundation
 @MainActor
 enum ReleaseDemo {
     static var scene: String? {
-        if Snapshotter.directory != nil, let raw = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_RELEASES"] { return raw }
+        // `live` captures the screen on what the app really reads: no made-up data.
+        if Snapshotter.directory != nil, let raw = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_RELEASES"] { return raw == "live" ? nil : raw }
         return Canary.isOn ? "qa" : nil
     }
 
@@ -110,7 +111,7 @@ enum ReleaseDemo {
         }
 
         var tags: [ReleaseBoard.Tag] = []
-        var ahead = 0
+        var ahead: [String] = []
         if scene != "open" {
             // Work of teams Dever follows no project of, and merges that name no ticket.
             for (i, title) in ["Rotate the signing keys", "Nightly backup check", "Upgrade the queue workers", "Status page webhook"].enumerated() {
@@ -130,7 +131,7 @@ enum ReleaseDemo {
             staged.append(pull("fix: highlight breaks on accents [SRC-205]", branch: "leo/src-205-accents", at(-2, 9.1),
                                labels: [ReleaseBoard.Kind.fix.label]))
             staged.append(pull("chore: raise the upload limit", branch: "chore/upload-limit", at(-2, 9.5)))
-            ahead = 2
+            ahead = ["p880", "p902"]
         }
 
         // Production: a release each Wednesday, two hotfixes; the older hotfix was merged back.
@@ -167,7 +168,7 @@ enum ReleaseDemo {
         var feed = ReleaseBoard.Feed(repository: "demo/app", stagingBranch: "staging", productionBranch: "main")
         feed.heads = .init(staging: "s", production: "p", tags: tags,
                            openRelease: scene == "go" ? .init(number: 960, url: URL(string: "https://github.com/demo/app/pull/960")!) : nil,
-                           productionAhead: ahead)
+                           productionOnly: ahead)
         feed.merge(staged: staged, shipped: merges, versions: versions)
         return (feed, projects)
     }

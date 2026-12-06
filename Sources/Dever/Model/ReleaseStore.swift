@@ -17,10 +17,10 @@ import Foundation
 ///
 /// The Releases screen reads the same store (`feed`, `refreshFeed`): what is on staging, the QA
 /// tag, the last production releases.
-/// - Reads: the line above (for the branches), then the heads (one GraphQL query under a
-///   kilobyte: both branches' head commits, how far production is ahead of staging, the QA tags,
+/// - Reads: the line above (for the branches), then the heads (one GraphQL query under two
+///   kilobytes: both branches' head commits, the last commits only production has, the QA tags (or the last staging build),
 ///   the open release pull request). Only when a head moved, or every ten minutes: one query of
-///   about 40 kB (the 100 pull requests merged into staging that changed last, 30 merged into
+///   about 50 kB (the 100 pull requests merged into staging that changed last, 30 merged into
 ///   production, 50 published versions), laid over what is held by number. The first read walks
 ///   back up to four more pages, to know what the listed releases carried. Tickets and projects
 ///   are `IssueStore`'s issues: nothing is asked of Linear here.
@@ -31,7 +31,7 @@ import Foundation
 /// - Failure: what is held stays, with the time of the last read that went through.
 /// - Exits: the release pull request, a back-merge, a pull request opened on GitHub mark the
 ///   feed dirty: it is read in full when Dever is in front again.
-/// - Cost: one request under a kilobyte per poll, 30 an hour; a full read when something moved.
+/// - Cost: one request under two kilobytes per poll, 30 an hour; a full read when something moved.
 @MainActor
 final class ReleaseStore: ObservableObject {
     static let shared = ReleaseStore()
