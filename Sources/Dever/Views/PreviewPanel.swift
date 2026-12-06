@@ -16,6 +16,8 @@ struct PreviewPanel: View {
 
     @State private var options = PreviewOptions()
     @State private var optionsOpen = false
+    /// The ⋯ menu is open: the panel rises above the Delivery panel it hangs over.
+    @State private var menuOpen = false
     @State private var confirmingDelete = false
     @State private var confirmingProtect = false
     @State private var sending = false
@@ -45,6 +47,9 @@ struct PreviewPanel: View {
                 }
                 // The flags unfold under the line (200 ms), and fold back.
                 if optionsOpen { optionsRow.transition(Motion.rise) }
+                if !sending, !status.phase.busy, status.pull.state == .merged || status.pull.state == .closed {
+                    closedRow(status)
+                }
                 if let note = status.note { noteRow(note, failed: status.phase == .failed) }
                 if status.drift != nil { driftRow(status).transition(Motion.rise) }
                 if let actionError { ErrorLabel(actionError).transition(Motion.rise) }
@@ -71,12 +76,15 @@ struct PreviewPanel: View {
             }
         }
         .motion(Motion.ui, value: optionsOpen)
+        .motion(Motion.ui, fade: true, value: menuOpen)
         .motion(Motion.ui, value: status?.drift)
         .motion(Motion.ui, fade: true, value: status == nil)
         .motion(Motion.ui, value: actionError)
         // The invitation hands over to the preview when a pull request is picked.
         .motion(Motion.ui, fade: true, value: project.previewPullNumber == nil)
         .sootPanel()
+        // Above the Delivery panel drawn after it, which the open menu hangs over.
+        .zIndex(menuOpen ? 1 : 0)
         .task(id: "\(project.id)-\(project.previewPullNumber ?? 0)-\(app.github != nil)") {
             await store.load(project, app: app)
             if let o = status?.options { options = o }
@@ -117,6 +125,7 @@ struct PreviewPanel: View {
                         }
                     }
                 }
+                .fixedSize()
                 .help(s.map { "#\($0.pull.number) \($0.pull.title) · \($0.pull.state.word) · by \($0.pull.author) · Opens on GitHub" } ?? "Opens the pull request on GitHub")
                 .accessibilityLabel(s.map { "Pull request #\($0.pull.number), \($0.pull.title), \($0.pull.state.word)" } ?? "Pull request #\(number)")
                 .accessibilityHint("Opens on GitHub")
@@ -162,9 +171,11 @@ struct PreviewPanel: View {
         } else if s.phase.busy {
             progress(s)
         } else if s.pull.state == .merged || s.pull.state == .closed {
-            // A closed pull request takes no command: say so instead of greying a button.
-            Text("The pull request is \(s.pull.state.word.lowercased()). Change it from More.")
-                .font(.system(size: 13)).foregroundStyle(Soot.muted)
+            // A closed pull request takes no command: the way on is another pull request,
+            // said under the line (`closedRow`) and offered here.
+            Button("Change pull request", action: addPreview)
+                .buttonStyle(SecondaryButton())
+                .help("Choose another pull request for this project's preview")
         } else if s.phase == .live {
             // The products the workflow deployed, as plain links: a mark only when one is down.
             HStack(spacing: 2) {
@@ -197,6 +208,13 @@ struct PreviewPanel: View {
         .frame(minHeight: 32)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(s.phase.word). \(s.run?.step ?? "Waiting for the workflow")")
+    }
+
+    /// Why a merged or closed pull request offers no deploy: one plain sentence, under the line.
+    private func closedRow(_ s: PreviewStatus) -> some View {
+        Text("#\(s.pull.number) is \(s.pull.state.word.lowercased()): GitHub takes no more /preview commands on it. To deploy again, follow another pull request.")
+            .font(.system(size: 13)).foregroundStyle(Soot.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func noteRow(_ note: String, failed: Bool) -> some View {
@@ -236,43 +254,75 @@ struct PreviewPanel: View {
 
     // MARK: Actions
 
-    /// Everything that is not the phase's one action: redeploy, protect, delete, the links.
+    /// Everything that is not the phase's one action, in the app's own menu panel (as the
+    /// project's and the agent's menus): redeploy, protect, delete, the links, the pull request.
     private func menu(_ s: PreviewStatus) -> some View {
-        let canCommand = s.pull.state == .open || s.pull.state == .draft
-        return Menu {
-                if !s.phase.busy, canCommand, s.phase != .live {
-                    Button("Deploy with options…") { optionsOpen = true }
-                }
-                if s.phase == .live, canCommand {
-                    Button("Redeploy with the latest commits") { Task { await send { try await store.deploy(project, app: app, options: options) } } }
-                        .disabled(sending)
-                    if let appURL = s.appURL { Button("Copy app URL") { copyAppURL(s, appURL) } }
-                    if s.keep {
-                        Button("Protected from the Saturday cleanup") {}.disabled(true)
-                    } else {
-                        Button("Protect from the Saturday cleanup…") { confirmingProtect = true }
-                    }
-                }
-                if s.phase == .live || s.phase == .failed || s.phase == .updating {
-                    Button("Delete preview…", role: .destructive) { confirmingDelete = true }
-                }
-                Divider()
-                Link("Open pull request", destination: s.pull.url)
-                if let run = s.run { Link("Open workflow run", destination: run.url) }
-                Divider()
-                Button("Change pull request…", action: addPreview)
-                Button("Refresh") { Task { await store.load(project, app: app, force: true) } }
-            } label: {
-                Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(width: 32, height: 32)
+        Button { setMenu(!menuOpen) } label: {
+            Image(systemName: Glyph.more.symbol).font(.system(size: 13, weight: .bold))
+                .frame(width: 32, height: 32)
+        }
+        .buttonStyle(MenuTriggerButton(open: menuOpen, edge: false))
+        .fixedSize()
+        .sootTip("More preview actions", detail: "Redeploy, protect, delete, open on GitHub, change the pull request")
+        .accessibilityLabel("More preview actions")
+        .accessibilityValue(menuOpen ? "Open" : "Closed")
+        .keepsMenuOpen()
+        .overlay(alignment: .topTrailing) {
+            if menuOpen {
+                menuPanel(s)
+                    .offset(y: 32 + 6)
+                    .transition(Motion.pop.combined(with: .offset(y: Motion.reduced ? 0 : -4)))
             }
-            .menuStyle(.button)
-            .buttonStyle(MenuTriggerButton(edge: false))
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More: redeploy, protect, delete, open on GitHub, change the pull request")
-            .accessibilityLabel("More preview actions")
+        }
+        .closesOnOutsideClick(menuOpen) { setMenu(false) }
+        .onExitCommand { if menuOpen { setMenu(false) } }
+        .onAppear {
+            // Snapshots: DEVER_SNAPSHOT_PREVIEW_MENU=1 shows the menu open.
+            if ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_PREVIEW_MENU"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { setMenu(true) }
+            }
+        }
+    }
+
+    private func setMenu(_ open: Bool) { Motion.run(Motion.ui, fade: true) { menuOpen = open } }
+
+    /// Runs a row's action and closes the menu.
+    private func pick(_ action: @escaping () -> Void) -> () -> Void {
+        { setMenu(false); action() }
+    }
+
+    private func menuPanel(_ s: PreviewStatus) -> some View {
+        let canCommand = s.pull.state == .open || s.pull.state == .draft
+        return MenuPanel(width: 280, label: "Preview actions") {
+            MenuPanelHead(title: "#\(s.pull.number) \(s.pull.title)", detail: "\(s.pull.state.word) · by \(s.pull.author)")
+            if !s.phase.busy, canCommand, s.phase != .live {
+                MenuPanelRow(symbol: Glyph.viewOptions.symbol, title: "Deploy with options…", detail: "Pods, production data, keep",
+                             action: pick { optionsOpen = true })
+            }
+            if s.phase == .live, canCommand {
+                MenuPanelRow(symbol: Glyph.refresh.symbol, title: "Redeploy with the latest commits", detail: "About ten minutes",
+                             action: pick { Task { await send { try await store.deploy(project, app: app, options: options) } } })
+                    .disabled(sending)
+                if let appURL = s.appURL {
+                    MenuPanelRow(symbol: Glyph.copy.symbol, title: "Copy app URL", action: pick { copyAppURL(s, appURL) })
+                }
+                if s.keep {
+                    MenuPanelRow(symbol: Glyph.protect.symbol, title: "Protected from the Saturday cleanup").disabled(true)
+                } else {
+                    MenuPanelRow(symbol: Glyph.protect.symbol, title: "Protect from the Saturday cleanup…",
+                                 action: pick { confirmingProtect = true })
+                }
+            }
+            if s.phase == .live || s.phase == .failed || s.phase == .updating {
+                MenuPanelRow(symbol: Glyph.remove.symbol, title: "Delete preview…", destructive: true,
+                             action: pick { confirmingDelete = true })
+            }
+            MenuPanelDivider()
+            MenuPanelRow(service: .github, title: "Open pull request", url: s.pull.url)
+            if let run = s.run { MenuPanelRow(service: .github, title: "Open workflow run", url: run.url) }
+            MenuPanelDivider()
+            MenuPanelRow(symbol: Glyph.pullRequest.symbol, title: "Change pull request…", action: pick(addPreview))
+        }
     }
 
     /// The `/preview` flags, one row, then the command itself before it is sent.

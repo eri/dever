@@ -29,12 +29,16 @@ enum ProjectCompletion {
         /// Its Linear project is Completed.
         case linearCompleted
 
+        /// What Dever saw, as a whole sentence: the banner's first line.
         var line: String {
             switch self {
-            case .shipped(let n): n == 1 ? "Its one issue has shipped" : "All \(n) issues have shipped"
-            case .linearCompleted: "Completed in Linear"
+            case .shipped(let n): n == 1 ? "This project's one issue has shipped" : "All \(n) issues of this project have shipped"
+            case .linearCompleted: "This project is marked as completed in Linear"
             }
         }
+
+        /// What Dever proposes from it, so the buttons beside it read as answers.
+        static let question = "Mark it as done in Dever too? It is kept, read only."
     }
 
     /// Every issue has shipped, as the Delivery panel counts it: the plan's own rules, not a

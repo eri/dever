@@ -72,12 +72,19 @@ struct DeliveryBoard: View {
     }
 
     private static let shippedCap = 6
+    /// All shipped: the most recent ones stay in view, the rest behind "Show all".
+    private static let recentCap = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             headline
-            VStack(alignment: .leading, spacing: 8) {
-                bar
+            if plan.left > 0 {
+                VStack(alignment: .leading, spacing: 8) {
+                    bar
+                    whereLine
+                }
+            } else {
+                // Nothing left: no bar to fill, only where the work is.
                 whereLine
             }
             if let notice { noticeLine(notice).transition(.opacity) }
@@ -101,7 +108,9 @@ struct DeliveryBoard: View {
                     ForEach(plan.next) { row($0, showsPerson: false).transition(.opacity) }
                 }
             }
-            if !plan.others.isEmpty || !plan.shipped.isEmpty {
+            if plan.left == 0 {
+                recentShipped
+            } else if !plan.others.isEmpty || !plan.shipped.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Rectangle().fill(Soot.line).frame(height: 1).padding(.bottom, 6)
                     if !plan.others.isEmpty { othersGroup }
@@ -123,18 +132,17 @@ struct DeliveryBoard: View {
     @ViewBuilder
     private var headline: some View {
         if plan.left == 0 {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            // Done is a state, not a progress: the round mark and a sentence, no full bar.
+            HStack(alignment: .center, spacing: 12) {
                 StatusMark(.done, size: .large)
-                Text(plan.inQA > 0 ? "All merged" : "All \(plan.total) shipped")
-                    .font(.system(size: 22, weight: .semibold)).tracking(-0.4).foregroundStyle(Soot.ink)
-                if plan.inQA > 0 {
-                    Text("\(plan.inQA) still in QA").font(.system(size: 14)).foregroundStyle(Soot.muted).monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shippedTitle)
+                        .font(.system(size: 20, weight: .semibold)).tracking(-0.3).foregroundStyle(Soot.ink)
+                    if let detail = shippedDetail {
+                        Text(detail).font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit()
+                    }
                 }
-                Spacer(minLength: 16)
-                if let last = plan.lastMerged {
-                    Text("last merged \(last.formatted(.relative(presentation: .named)))")
-                        .font(.system(size: 13)).foregroundStyle(Soot.muted)
-                }
+                Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
         } else {
@@ -159,6 +167,34 @@ struct DeliveryBoard: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(plan.left) left\(plan.showsYours ? ", \(plan.yours) yours" : ""). \(plan.shipped.count) of \(plan.total) shipped")
+        }
+    }
+
+    private var shippedTitle: String {
+        if plan.inQA > 0 { return plan.total == 1 ? "Its one issue is merged" : "All \(plan.total) issues merged" }
+        return plan.total == 1 ? "Its one issue shipped" : "All \(plan.total) issues shipped"
+    }
+
+    /// Still in QA, and when the last pull request was merged.
+    private var shippedDetail: String? {
+        let parts = [plan.inQA > 0 ? "\(plan.inQA) still in QA" : nil,
+                     plan.lastMerged.map { "Last merged \($0.formatted(.relative(presentation: .named)))" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// All shipped: the latest ones in view (newest first), the rest one click away. The
+    /// title's word follows the headline's: "merged" while some are still in QA.
+    @ViewBuilder
+    private var recentShipped: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            let word = plan.inQA > 0 ? "merged" : "shipped"
+            sectionTitle(plan.shipped.count > Self.recentCap && !showsAllShipped ? "Latest \(word)" : word.capitalized,
+                         count: plan.shipped.count)
+            let list = showsAllShipped ? plan.shipped : Array(plan.shipped.prefix(Self.recentCap))
+            ForEach(list) { shippedRow($0).transition(.opacity) }
+            if plan.shipped.count > Self.recentCap {
+                ShowAllButton(count: plan.shipped.count, expanded: $showsAllShipped).padding(.leading, 8)
+            }
         }
     }
 

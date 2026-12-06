@@ -170,6 +170,8 @@ struct IDPill: View {
             .padding(.horizontal, 6)
             .frame(height: 20)
             .background(Soot.ground, in: RoundedRectangle(cornerRadius: 5))
+            // An identifier is never cut: the text beside it gives way instead.
+            .fixedSize()
     }
 }
 

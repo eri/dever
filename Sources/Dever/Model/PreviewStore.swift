@@ -314,9 +314,11 @@ final class PreviewStore: ObservableObject {
             s.updatedAt = Date().addingTimeInterval(-25 * 60)
             s.run = PreviewStatus.Run(url: run.url, inProgress: false, failed: true, step: nil, createdAt: Date().addingTimeInterval(-35 * 60))
             s.note = "The deploy failed. The run's logs say why."
-        case "deleted":
+        case "deleted", "merged":
             s.phase = .deleted
             s.updatedAt = Date().addingTimeInterval(-2 * 86_400)
+            // Merged: the pull request takes no more command, the panel says so.
+            if mode == "merged" { s.pull.state = .merged }
         case "notdeployed":
             s.phase = .notDeployed
         default:

@@ -225,24 +225,28 @@ struct ProjectDetailView: View {
                                           issues: plan.total, linearStatus: issueStore.statuses[linear.id])
     }
 
-    /// Dever proposes, the user confirms: the reason, the action, and "Not yet".
+    /// Dever proposes, the user confirms: what Dever saw, the question it asks, and the two
+    /// answers (keep the project active, or mark it as done).
     private func proposalNotice(_ reason: ProjectCompletion.Reason) -> some View {
         HStack(spacing: 12) {
             StatusMark(.done, size: .row)
-            Text(reason.line).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(reason.line).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
+                Text(ProjectCompletion.Reason.question).font(.system(size: 13)).foregroundStyle(Soot.muted).lineLimit(1)
+            }
             Spacer(minLength: 12)
-            Button("Not yet") { Motion.run(Motion.ui) { app.setDoneProposalDeclined(project.id, true) } }
-                .buttonStyle(TertiaryButton(tint: .muted, lift: Soot.ground))
-                .help("Dever proposes again the next time everything has shipped")
+            Button("Keep active") { Motion.run(Motion.ui) { app.setDoneProposalDeclined(project.id, true) } }
+                .buttonStyle(SecondaryButton())
+                .help("Hides this until the next time the project qualifies")
             Button("Mark as done") { NotificationCenter.default.post(name: .markProjectDone, object: project.id) }
                 .buttonStyle(PrimaryButton(size: .panel))
                 .help("Dever shows what it will do before anything happens")
         }
-        .padding(.leading, 16).padding(.trailing, 12)
-        .frame(height: 52)
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 12)
+        .frame(minHeight: 52)
         .background(Soot.surface, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(reason.line). The project can be marked as done")
+        .accessibilityLabel("\(reason.line). \(ProjectCompletion.Reason.question)")
     }
 
     /// The one thing a done project is still watched for: someone named you in its channel.

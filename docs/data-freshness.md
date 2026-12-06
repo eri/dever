@@ -341,7 +341,7 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 | Edit the project (sheet) | Links, preview pull request | Page now reloads (6.0); Overview row stale | Load the changed services only |
 | Refresh | Everything on the page | Whole reload, Linear in full | Revalidate the page's resources |
 | Go to Overview or another project | | Page state discarded; next visit starts from skeletons (F4) | State is in the stores: instant |
-| "Mark as done" (the toolbar, or the line Dever shows when everything has shipped), "Not yet" | As on the Overview row; "Not yet" is local | Not offered | As on the Overview row. The proposal is worked out from the page's own delivery plan, so it cannot disagree with the board |
+| "Mark as done" (the toolbar, or the line Dever shows when everything has shipped or Linear says completed), "Keep active" | As on the Overview row; "Keep active" is local | Not offered | As on the Overview row. The proposal is worked out from the page's own delivery plan, so it cannot disagree with the board |
 | Stay on a done project's page | Anything, by others | Not offered | Nothing is read behind it: no poll, no read on activation. Refresh reads it once. Its age is said by the tools' own rows, and "Read only, as last read" |
 | "Reopen project" on a done project's page | As on the Overview | Not offered | As on the Overview; the page becomes the active project's page and reads at its usual pace |
 
