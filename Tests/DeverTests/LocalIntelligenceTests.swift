@@ -214,6 +214,30 @@ final class ResidentModelTests: XCTestCase {
         XCTAssertEqual(counter.unloads, 0)
     }
 
+    func testEveryPhaseIsToldInOrder() async throws {
+        final class Phases: @unchecked Sendable {
+            private let lock = NSLock()
+            private var _all: [(ResidentPhase, Int)] = []
+            var all: [(ResidentPhase, Int)] { lock.withLock { _all } }
+            func add(_ phase: ResidentPhase, _ order: Int) { lock.withLock { _all.append((phase, order)) } }
+        }
+        let phases = Phases()
+        let model = ResidentModel<String>(idle: .seconds(60), load: { $0.lastPathComponent },
+                                          report: { phases.add($0, $1) })
+        _ = try await model.use(first) { $0 }
+        await model.unload()
+        XCTAssertEqual(phases.all.map(\.0), [.loading, .busy, .ready, .unloaded])
+        XCTAssertEqual(phases.all.map(\.1), [1, 2, 3, 4])
+    }
+
+    func testAFailedLoadIsToldAsUnloaded() async throws {
+        let box = ResidentPhaseBox()
+        let watched = ResidentModel<String>(idle: .seconds(60), load: { _ in throw IntelligenceError.unavailable },
+                                            report: { phase, _ in box.set(phase) })
+        do { _ = try await watched.use(first) { $0 }; XCTFail("expected a throw") } catch {}
+        XCTAssertEqual(box.value, .unloaded)
+    }
+
     func testAnotherLocationReplacesTheModel() async throws {
         let counter = Counter()
         let model = resident(counter)
@@ -584,5 +608,39 @@ final class ModelFetcherNetworkTests: XCTestCase {
         try whole.prefix(1_000).write(to: part)
         try await fetcher.fetch(LocalModel.url(file), into: part, from: 1_000) { _ in }
         XCTAssertEqual(try LocalModelFiles.sha256(part), file.sha256)
+    }
+}
+
+private final class ResidentPhaseBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: ResidentPhase?
+    var value: ResidentPhase? { lock.withLock { _value } }
+    func set(_ phase: ResidentPhase) { lock.withLock { _value = phase } }
+}
+
+@MainActor
+final class LocalModelActivityTests: XCTestCase {
+    func testAnAnswerIsCountedWhenWritingEnds() {
+        let activity = LocalModelActivity(idle: .seconds(180))
+        let start = Date(timeIntervalSince1970: 1_000)
+        activity.record(.loading, order: 1, at: start)
+        activity.record(.busy, order: 2, at: start)
+        XCTAssertEqual(activity.phase, .writing)
+        XCTAssertEqual(activity.answers, 0)
+        activity.record(.ready, order: 3, at: start.addingTimeInterval(5))
+        XCTAssertEqual(activity.phase, .ready)
+        XCTAssertEqual(activity.answers, 1)
+        XCTAssertEqual(activity.freesAt, start.addingTimeInterval(185))
+        activity.record(.unloaded, order: 4)
+        XCTAssertEqual(activity.phase, .asleep)
+        XCTAssertNil(activity.freesAt)
+    }
+
+    func testAReportOvertakenByALaterOneIsDropped() {
+        let activity = LocalModelActivity()
+        activity.record(.ready, order: 3)
+        activity.record(.busy, order: 2)
+        XCTAssertEqual(activity.phase, .ready)
+        XCTAssertEqual(activity.answers, 0)
     }
 }

@@ -519,7 +519,7 @@ private struct OptionSwitch: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
+            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(SwitchToggle())
             Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink)
         }
         .frame(minHeight: 28)

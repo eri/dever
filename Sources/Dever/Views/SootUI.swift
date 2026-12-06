@@ -375,9 +375,7 @@ struct SwitchRow: View {
             Spacer(minLength: 16)
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(Soot.lime)
-                .controlSize(.small)
+                .toggleStyle(SwitchToggle())
         }
         .frame(maxWidth: 420, minHeight: 32, alignment: .leading)
         .contentShape(Rectangle())

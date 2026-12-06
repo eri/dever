@@ -1,5 +1,17 @@
 import Foundation
 
+/// Where a resident model stands, told to whoever shows it (Settings › Intelligence).
+enum ResidentPhase: Equatable, Sendable {
+    /// Not in memory.
+    case unloaded
+    /// Being read from disk into memory.
+    case loading
+    /// In memory, waiting for a use, let go after `idle`.
+    case ready
+    /// In memory, answering.
+    case busy
+}
+
 /// A model held in Dever's own memory: loaded on first use, kept while it is used, let go after
 /// `idle` without use. An MLX model takes about 4.5 GB while loaded and gives it all back when
 /// unloaded; loading again costs 2 to 4 s (docs/local-model-benchmark.md, section 6).
@@ -8,6 +20,9 @@ actor ResidentModel<Value: Sendable> {
     private let idle: Duration
     private let load: @Sendable (URL) async throws -> Value
     private let unloaded: @Sendable () -> Void
+    /// Every change of phase, numbered so that a reader that receives them out of order keeps the last.
+    private let report: @Sendable (ResidentPhase, Int) -> Void
+    private var reports = 0
 
     private var value: Value?
     private var location: URL?
@@ -18,10 +33,17 @@ actor ResidentModel<Value: Sendable> {
     private var epoch = 0
 
     init(idle: Duration, load: @escaping @Sendable (URL) async throws -> Value,
-         unloaded: @escaping @Sendable () -> Void = {}) {
+         unloaded: @escaping @Sendable () -> Void = {},
+         report: @escaping @Sendable (ResidentPhase, Int) -> Void = { _, _ in }) {
         self.idle = idle
         self.load = load
         self.unloaded = unloaded
+        self.report = report
+    }
+
+    private func tell(_ phase: ResidentPhase) {
+        reports += 1
+        report(phase, reports)
     }
 
     /// Whether the model is in memory now.
@@ -34,9 +56,11 @@ actor ResidentModel<Value: Sendable> {
         inUse += 1
         defer {
             inUse -= 1
+            if inUse == 0 { tell(value == nil ? .unloaded : .ready) }
             armTimer()
         }
         let model = try await loaded(url)
+        tell(.busy)
         return try await body(model)
     }
 
@@ -48,6 +72,7 @@ actor ResidentModel<Value: Sendable> {
         value = nil
         location = nil
         unloaded()
+        tell(.unloaded)
     }
 
     private func loaded(_ url: URL) async throws -> Value {
@@ -58,6 +83,7 @@ actor ResidentModel<Value: Sendable> {
         let task = Task { try await load(url) }
         loading = task
         location = url
+        tell(.loading)
         do {
             let model = try await task.value
             if loading == task { value = model; loading = nil }

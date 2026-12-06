@@ -91,7 +91,7 @@ struct OverviewSettingsView: View {
         row(title: "Hide finished projects", detail: compact ? nil : "Every Linear issue done", divided: false,
             tap: { settings.hideFinished.wrappedValue.toggle() }) {
             Toggle("Hide finished projects", isOn: settings.hideFinished)
-                .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
+                .labelsHidden().toggleStyle(SwitchToggle())
         }
     }
 

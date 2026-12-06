@@ -182,6 +182,7 @@ enum Glyph: String, CaseIterable {
     case offline = "wifi.slash"
     case usageLeft = "gauge.with.needle"
     case askEachTime = "questionmark.bubble"
+    case why = "info.circle"
     // The release week
     case freeze = "snowflake"
     case approve = "hand.thumbsup"
@@ -232,6 +233,7 @@ enum Glyph: String, CaseIterable {
         case .offline: "Offline"
         case .usageLeft: "Usage left"
         case .askEachTime: "Ask each time"
+        case .why: "Why"
         case .freeze: "Stop merging"
         case .approve: "Go"
         case .ship: "Production"

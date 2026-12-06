@@ -90,9 +90,15 @@ final class LocalLanguageModel: LanguageModel, @unchecked Sendable {
     /// grow with the input, and no feature needs more than a long issue (about 4,000).
     static let contextLimit = 8_192
 
-    init(location: @escaping @Sendable () -> URL?, idle: Duration = .seconds(180)) {
+    /// How long the model stays in memory after its last use.
+    static let idle: Duration = .seconds(180)
+
+    init(location: @escaping @Sendable () -> URL?, idle: Duration = LocalLanguageModel.idle,
+         report: @escaping @Sendable (ResidentPhase, Int) -> Void = { phase, order in
+             Task { @MainActor in LocalModelActivity.shared.record(phase, order: order) }
+         }) {
         self.location = location
-        resident = ResidentModel(idle: idle, load: Engine.load, unloaded: { Memory.clearCache() })
+        resident = ResidentModel(idle: idle, load: Engine.load, unloaded: { Memory.clearCache() }, report: report)
     }
 
     /// Development and real-model tests: `DEVER_LOCAL_MODEL=<folder>` points at a copy of the

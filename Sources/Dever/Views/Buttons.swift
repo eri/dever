@@ -398,6 +398,43 @@ struct RowButton: ButtonStyle {
     }
 }
 
+// MARK: - Switch
+
+/// On or off: a lime track with the lime's ink knob when on, a quiet track with a white knob when
+/// off. Drawn here, not by AppKit: the system tints `Soot.lime` down to an olive (grey while the
+/// window is not key) that reads as disabled. `large` for a page's one main switch.
+struct SwitchToggle: ToggleStyle {
+    var large = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { Motion.run(Motion.settle) { configuration.isOn.toggle() } } label: { EmptyView() }
+            .buttonStyle(SwitchFace(on: configuration.isOn, large: large))
+            .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
+}
+
+private struct SwitchFace: ButtonStyle {
+    let on: Bool
+    let large: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let width: CGFloat = large ? 42 : 32, height: CGFloat = large ? 24 : 18
+        let knob = height - 4
+        return ButtonChrome(configuration: configuration, radius: height / 2, scales: false) { s in
+            ZStack(alignment: on ? .trailing : .leading) {
+                Capsule().fill(on ? Soot.lime : Soot.edge.opacity(0.45))
+                Capsule().fill(Soot.ink.opacity(s.tone))
+                Circle().fill(on ? Soot.limeInk : Color.white)
+                    .frame(width: knob, height: knob)
+                    .shadow(color: .black.opacity(0.18), radius: 1, y: 0.5)
+                    .padding(2)
+            }
+            .frame(width: width, height: height)
+            .opacity(s.enabled ? 1 : 0.4)
+        }
+    }
+}
+
 // MARK: - Menu trigger
 
 /// Opens a menu or a popover: a status glyph with a chevron, a "⋯", a select. Surface fill
@@ -554,6 +591,8 @@ struct ButtonGallery: View {
                     .buttonStyle(MenuTriggerButton())
                 }
                 row("Tooltip") { TipCard(title: "AI Tips", detail: "3 unread · 1 for you") }
+                row("Switch") { GallerySwitch(on: false) }
+                row("Switch · on") { GallerySwitch(on: true) }
                 row("Menu row") {
                     MenuPanelRow(symbol: "pin", title: "Pin to top") {}
                         .frame(width: 210)
@@ -967,4 +1006,9 @@ struct MenuPanelRow: View {
         .frame(height: detail == nil ? 36 : 44)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+private struct GallerySwitch: View {
+    @State var on: Bool
+    var body: some View { Toggle("Switch", isOn: $on).labelsHidden().toggleStyle(SwitchToggle()) }
 }

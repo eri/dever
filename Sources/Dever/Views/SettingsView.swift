@@ -1192,7 +1192,7 @@ private struct AlertsSection: View {
                         .buttonStyle(SecondaryButton())
                     } else {
                         Toggle("Notify me when a pipeline fails", isOn: Binding(get: { on }, set: set))
-                            .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
+                            .labelsHidden().toggleStyle(SwitchToggle())
                     }
                 }
                 // What it sends, in the user's own project. Dimmed while it is off.
@@ -1209,7 +1209,7 @@ private struct AlertsSection: View {
                            tap: status == .denied ? nil : { mentionWanted.toggle() }) {
                     if status != .denied {
                         Toggle("Notify me when I am mentioned in a done project", isOn: $mentionWanted)
-                            .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
+                            .labelsHidden().toggleStyle(SwitchToggle())
                     }
                 }
             }
@@ -1263,38 +1263,37 @@ private struct NotificationPreview: View {
 
 // MARK: - Intelligence
 
-/// What the Mac's models do in Dever: one switch per use, the language of summaries, all marked
-/// Beta. While no model can write (Apple's off or not ready, Local Intelligence not downloaded),
-/// the reason and the way to System Settings instead. Under either, on a Mac it is offered on,
-/// Local Intelligence and its download.
+/// What the Mac's models do in Dever, in the order the user decides it: which model writes first
+/// (Gemma 4, Apple's, or off; `ModelBlock`), then one switch per use, all marked Beta. Off hides
+/// the uses; a use the chosen model cannot run stays listed, greyed, and says what it needs.
 private struct IntelligenceSection: View {
     @ObservedObject private var status = IntelligenceStatus.shared
     @AppStorage(IntelligencePreferences.summaryLanguageKey) private var language = IntelligencePreferences.SummaryLanguage.source.rawValue
+    @AppStorage(IntelligenceFeature.messageSummary.settingKey) private var messages = true
+    @AppStorage(IntelligenceFeature.issueSummary.settingKey) private var issues = true
+    @AppStorage(IntelligenceFeature.explainFailure.settingKey) private var failures = true
 
-    private var shown: [IntelligenceFeature] {
-        !status.anyModel && status.availability == .unsupported ? [] : IntelligenceFeature.allCases.filter(IntelligenceFeature.shipped.contains)
-            // A switch for what no model here can run would do nothing: the issue summary waits
-            // for Local Intelligence. Captures show every switch.
-            .filter { IntelligenceStatus.snapshotOverride != nil || Intelligence.route($0, system: status.availability, local: status.local) != nil }
-    }
+    /// Every use is off: the model's choice says "Off" and there is nothing to switch.
+    private var off: Bool { !(messages || issues || failures) }
+
+    private var shown: [IntelligenceFeature] { IntelligenceFeature.allCases.filter(IntelligenceFeature.shipped.contains) }
     private var mark: IntelligenceFeature.BetaMark { IntelligenceFeature.betaMark(among: shown) }
 
     private var headline: String {
-        if status.local == .available, status.availability != .available {
-            return mark == .none ? IntelligenceFeature.purpose + " Nothing leaves it." : IntelligenceFeature.betaHeadline
-        }
-        return switch status.availability {
-        case .available: mark == .none ? IntelligenceFeature.purpose + " Nothing leaves it." : IntelligenceFeature.betaHeadline
-        case .off: "Apple Intelligence is off on this Mac"
-        case .notReady: "Apple Intelligence is not ready on this Mac yet"
-        case .unsupported: "Apple Intelligence is not available on this Mac"
-        }
+        mark == .none ? IntelligenceFeature.purpose + " Nothing leaves it." : IntelligenceFeature.betaHeadline
+    }
+
+    private func blocked(_ feature: IntelligenceFeature) -> String? {
+        // Captures show every switch as it would be with a model that runs it.
+        IntelligenceStatus.snapshotOverride != nil && LocalModelStore.snapshotOverride == nil ? nil
+            : LocalModelOutlook.blocked(feature, system: status.availability, local: status.local)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHead(title: "Intelligence", detail: headline, tag: mark == .page ? .beta : nil)
-            if status.anyModel {
+            ModelBlock()
+            if !off {
                 ForEach(IntelligenceFeature.Group.allCases) { group in
                     let features = group.features.filter(shown.contains)
                     if !features.isEmpty {
@@ -1305,7 +1304,8 @@ private struct IntelligenceSection: View {
                             ForEach(features) { feature in
                                 let last = feature == features.last && group != .summaries
                                 IntelligenceSwitch(feature: feature, divided: !last,
-                                                   beta: mark == .rows && feature.maturity == .beta)
+                                                   beta: mark == .rows && feature.maturity == .beta,
+                                                   blocked: blocked(feature))
                             }
                             if group == .summaries {
                                 SettingRow(title: "Language", divided: false) {
@@ -1318,19 +1318,9 @@ private struct IntelligenceSection: View {
                         .padding(.bottom, 24)
                     }
                 }
-            } else if status.availability.fixable {
-                SettingRows {
-                    SettingRow(title: status.availability == .off ? "Turn it on to use it here" : "Dever will use it once it is ready",
-                               detail: "Summaries are written on this Mac. Nothing leaves it.",
-                               divided: false) {
-                        ExternalLink("Open System Settings", destination: IntelligenceInvitation.settingsURL,
-                                     lift: Soot.ground)
-                    }
-                }
-                .padding(.bottom, 24)
             }
-            if LocalModelOutlook.offered() { LocalIntelligenceBlock(today: status.availability != .unsupported) }
         }
+        .motion(Motion.ui, fade: true, value: off)
     }
 }
 
@@ -1340,24 +1330,29 @@ private struct IntelligenceSwitch: View {
     let divided: Bool
     /// Marked on the row: some features on the page have left beta, this one has not.
     let beta: Bool
+    /// What it needs that the chosen model lacks ("Needs Gemma 4"): the switch greyed, off.
+    let blocked: String?
     @AppStorage private var on: Bool
 
-    init(feature: IntelligenceFeature, divided: Bool, beta: Bool = false) {
+    init(feature: IntelligenceFeature, divided: Bool, beta: Bool = false, blocked: String? = nil) {
         self.feature = feature
         self.divided = divided
         self.beta = beta
+        self.blocked = blocked
         _on = AppStorage(wrappedValue: true, feature.settingKey)
     }
 
     private func set(_ value: Bool) { IntelligencePreferences.set(feature, on: value) }
 
     var body: some View {
-        SettingRow(title: feature.title, detail: feature.detail, divided: divided, tap: { set(!on) }) {
+        SettingRow(title: feature.title, detail: blocked ?? feature.detail, divided: divided,
+                   tap: blocked == nil ? { set(!on) } : nil) {
             HStack(spacing: 10) {
                 if beta { StageTag(kind: .beta) }
                 if feature == .detectedMentions { GeneratedMark(size: 12, mention: true) }
-                Toggle(feature.title, isOn: Binding(get: { on }, set: set))
-                    .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
+                Toggle(feature.title, isOn: Binding(get: { blocked == nil && on }, set: set))
+                    .labelsHidden().toggleStyle(SwitchToggle())
+                    .disabled(blocked != nil)
             }
         }
     }
@@ -1381,7 +1376,7 @@ private struct LaunchSection: View {
             SettingRows {
                 SettingRow(title: "Open at login", detail: loginError, tap: { setLogin(!atLogin) }) {
                     Toggle("Open at login", isOn: Binding(get: { atLogin }, set: setLogin))
-                    .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
+                    .labelsHidden().toggleStyle(SwitchToggle())
                 }
                 SettingRow(title: "Open on", divided: false) {
                     SegmentPicker(label: "Screen at launch",
@@ -1613,7 +1608,7 @@ private struct AgentCard: View {
                 }
                 Spacer(minLength: 8)
                 Toggle("Show \(tool.label)'s sessions in Dever", isOn: followed)
-                    .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
+                    .labelsHidden().toggleStyle(SwitchToggle())
                     .disabled(busy || binary == nil || connected == nil)
                     .sootTip("Show its sessions", detail: tool == .codex
                              ? "Dever shows what \(tool.label) is doing on an issue. \(tool.label) asks you to review the hooks once."

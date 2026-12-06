@@ -25,7 +25,7 @@ enum IntelligenceFeature: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .messageSummary: "A summary in their place, the original one click away"
         case .detectedMentions: "Someone speaks of you without an @"
-        case .issueSummary: "Where a long issue stands, with Local Intelligence"
+        case .issueSummary: "Where a long issue stands"
         default: nil
         }
     }
@@ -142,6 +142,95 @@ enum LocalModelOutlook {
             return ("\(LocalModel.name) · installed", "Uses about 4.5 GB of memory while it writes; idle, nothing. \(size(LocalModel.size)) on disk.")
         }
     }
+
+    // MARK: The model
+
+    /// The models Settings offers, in order: Gemma 4 where it is offered, then Apple's model where
+    /// the Mac has it (now or after System Settings). Whether any is used is the switch above them.
+    static func choices(_ availability: IntelligenceAvailability, localOffered: Bool) -> [OnboardingIntelligence.Answer] {
+        (localOffered ? [.local] : []) + (availability != .unsupported ? [.apple] : [])
+    }
+
+    static func label(_ choice: OnboardingIntelligence.Answer) -> String {
+        switch choice {
+        case .local: "Gemma 4"
+        case .apple: "Apple Intelligence"
+        case .none: "Off"
+        }
+    }
+
+    /// A model's line, in the menu and under "Model".
+    static func choiceDetail(_ choice: OnboardingIntelligence.Answer, localOffered: Bool) -> String {
+        switch choice {
+        case .local: "On this Mac, downloaded once. The most accurate."
+        case .apple where localOffered: "Built into macOS. Less accurate, no long issues."
+        case .apple: "Built into macOS, no download."
+        case .none: "Nothing is summed up or explained."
+        }
+    }
+
+    /// Gemma 4 is recommended where it is offered beside Apple's model.
+    static let recommended = "Recommended"
+    /// Why, from docs/local-model-benchmark.md, section 1, in the user's terms.
+    static let recommendation = "On 31 real cases, Gemma 4 was fully useful in 22 and stated something false in 2; Apple's model in 4 and 9. It also reads long issues, which Apple's model cannot."
+
+    /// Why a feature's switch is greyed under the chosen model; nil when that model runs it.
+    static func blocked(_ feature: IntelligenceFeature, system: IntelligenceAvailability,
+                        local: IntelligenceAvailability) -> String? {
+        guard Intelligence.route(feature, system: system, local: local) == nil else { return nil }
+        return feature == .issueSummary ? "Needs Gemma 4" : "Needs a model that runs on this Mac"
+    }
+
+    // MARK: Installed
+
+    /// The model's state in words, with its mark: what it does now and what that costs.
+    struct Activity: Equatable {
+        var title: String
+        var detail: String
+        var glyph: StatusGlyph
+        /// Drawn grey: nothing under way.
+        var muted: Bool
+    }
+
+    static let memoryWhileLoaded: Int64 = 4_500_000_000
+
+    static func activity(_ phase: LocalModelActivity.Phase, inUse: Bool, freesIn: TimeInterval? = nil) -> Activity {
+        guard inUse else {
+            return Activity(title: "Not in use", detail: "Apple's model does the work meanwhile, where it runs.", glyph: .absent, muted: true)
+        }
+        switch phase {
+        case .asleep:
+            return Activity(title: "Asleep", detail: "No memory used. It wakes in a few seconds when something needs it.", glyph: .quiet, muted: true)
+        case .loading:
+            return Activity(title: "Waking up", detail: "Loading into memory, a few seconds.", glyph: .waiting, muted: false)
+        case .ready:
+            let when = freesIn.map { $0 < 60 ? "in under a minute" : "in \(Int(($0 / 60).rounded(.up))) min" } ?? "soon"
+            return Activity(title: "Ready", detail: "In memory, let go \(when) without use.", glyph: .done, muted: false)
+        case .writing:
+            return Activity(title: "Writing", detail: "Working on an answer now.", glyph: .working, muted: false)
+        }
+    }
+
+    /// The memory it holds now, beside the Mac's: "4.5 GB of 32 GB", "None of 32 GB".
+    static func memory(_ phase: LocalModelActivity.Phase, inUse: Bool, physical: UInt64) -> (used: Int64, words: String) {
+        let used: Int64 = inUse && phase != .asleep ? memoryWhileLoaded : 0
+        let total = "\(Int((Double(physical) / 1_073_741_824).rounded())) GB"
+        return (used, used == 0 ? "None of \(total)" : "\(size(used)) of \(total)")
+    }
+
+    /// Use since launch: "12 answers · last 4 min ago", "Not used since Dever opened".
+    static func usage(answers: Int, lastUse: Date?, now: Date = .now) -> String {
+        guard answers > 0, let lastUse else { return "Not used since Dever opened" }
+        let seconds = max(0, now.timeIntervalSince(lastUse))
+        let ago = seconds < 60 ? "just now"
+            : seconds < 3_600 ? "\(Int(seconds / 60)) min ago"
+            : "\(Int(seconds / 3_600)) h ago"
+        return "\(answers) \(answers == 1 ? "answer" : "answers") · last \(ago)"
+    }
+
+    static let removal = (title: "Remove \(LocalModel.name) from this Mac?",
+                          message: "It frees \(size(LocalModel.size)). The features go back to Apple's model where it runs; using it again is a new download.",
+                          confirm: "Remove")
 
     /// Settings › Intelligence exists when there is something to show on it: a built feature on a
     /// Mac that can run Apple's model (now or after a fix in System Settings), or Local Intelligence.

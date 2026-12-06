@@ -44,6 +44,7 @@ the hover tone, the press, the lime focus ring, the pointing hand, the disabled 
 | a page-toolbar action with a glyph and a verb | `ToolbarButton(busy:)` |
 | a capsule: a tab with a count, a PR chip, a toggle chip | `ChipButton(on:fill:)` |
 | a segment of a picker | `SegmentButton(on:)` inside `SegmentPicker` |
+| an on/off switch | `Toggle` + `.labelsHidden().toggleStyle(SwitchToggle())` (`large: true` for a page's one main switch) |
 | a row or tile that opens something | `RowButton(lift: .ground / .surface / .tone / .none)` |
 | a trigger that opens a menu or a popover | `MenuTriggerButton(open:)`; a SwiftUI `Menu` gets `.menuStyle(.button)` + this style + `.menuIndicator(.hidden)` |
 | a default action with alternatives (Add project ⌄, Start with Claude Code ⌄) | one split button: `PrimarySegment` parts on lime (the view's one action) or `SecondarySegment` parts in one tile, split by a hairline; never a button beside a separate chevron, never two actions side by side for the same start |
@@ -51,7 +52,7 @@ the hover tone, the press, the lime focus ring, the pointing hand, the disabled 
 | a tooltip on a glyph or a tile | `.sootTip(title, detail:)` under a `tipHost()` (the app's own card, 300 ms), never `.help` alone on something custom |
 | a menu that opens inside the window (Add project ⌄, a tile's right click) | `MenuPanel` + `MenuPanelHead` / `MenuPanelRow` / `MenuPanelDivider`, `closesOnOutsideClick`, `onRightClick`; never `.contextMenu` or a system `Menu` for the app's own actions |
 
-Never write, on a button or a link: `.buttonStyle(.plain)`, `PressButton()`, `.handCursor()`,
+Never write, on a button or a link: `.buttonStyle(.plain)`, `PressButton()`, `.handCursor()`, `.toggleStyle(.switch)`,
 `.onHover` to tint it, `FocusOutline`, or a font and a colour that stand in for a role. If no
 role fits, add one to Buttons.swift (and a row to the gallery) rather than a one-off.
 A button drawn over selectable text (a floating pill, a hover toolbar) must keep the pointing hand:
