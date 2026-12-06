@@ -28,31 +28,28 @@ final class OnboardingIntelligenceTests: XCTestCase {
         XCTAssertEqual(I.current(on: false, local: false, apple: true), .none)
     }
 
-    func testTheTwoModelsReadSideBySide() {
+    func testEachModelSaysInOneLineWhatSetsItApart() {
         typealias I = OnboardingIntelligence
         let local = I.option(.local, localOffered: true, recommended: true)
         let apple = I.option(.apple, localOffered: true, recommended: false)
         XCTAssertEqual(local.tag, "Recommended")
         XCTAssertNil(apple.tag)
-        // The same uses on both rows; only the long issues differ.
-        XCTAssertEqual(local.uses.map(\.name), apple.uses.map(\.name))
-        XCTAssertTrue(local.uses.allSatisfy(\.included))
-        XCTAssertEqual(apple.uses.filter { !$0.included }.map(\.name), ["Long issues"])
-        // What each costs, on its own row.
-        XCTAssertTrue(local.cost?.text.contains("GB") == true)
-        XCTAssertTrue(apple.cost?.text.contains("nothing to download") == true)
-        // The two models are not equal, and each row says so.
-        XCTAssertEqual(local.quality, OnboardingIntelligence.localQuality)
-        XCTAssertEqual(apple.quality, OnboardingIntelligence.appleQuality)
-        XCTAssertTrue(apple.spoken.contains("Less accurate"))
+        // The two models are not equal, and each row says so, with what it costs.
+        XCTAssertTrue(local.detail.contains("More accurate"))
+        XCTAssertTrue(local.detail.contains("long issues"))
+        XCTAssertTrue(local.detail.contains("GB download"), "the size, unbroken")
+        XCTAssertTrue(apple.detail.contains("less accurate"))
+        XCTAssertTrue(apple.detail.contains("no download"))
+        XCTAssertTrue(apple.spoken.contains("less accurate"), "VoiceOver hears it too")
+        // One line each: a row is not a table.
+        for row in [local, apple] { XCTAssertLessThanOrEqual(row.detail.count, 50) }
         // A maker's name beside the download read as "your data goes there".
         XCTAssertFalse(local.title.contains(LocalModel.maker))
-        XCTAssertTrue(local.cost?.text.contains("offline") == true)
+        XCTAssertFalse(local.detail.contains(LocalModel.maker))
         XCTAssertFalse(LocalModelOutlook.source.contains(LocalModel.maker))
         XCTAssertTrue(LocalModelOutlook.acknowledgement.contains(LocalModel.maker), "the maker is still credited, with the licence")
-        XCTAssertTrue(apple.spoken.contains("not Long issues"))
         // Without the download offered, the Apple row is a plain switch.
-        XCTAssertTrue(I.option(.apple, localOffered: false, recommended: true).uses.isEmpty)
+        XCTAssertEqual(I.option(.apple, localOffered: false, recommended: true).title, "Turn it on")
         XCTAssertNil(I.option(.none, localOffered: true, recommended: false).tag)
     }
 

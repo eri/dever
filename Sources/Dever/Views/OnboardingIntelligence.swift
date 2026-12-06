@@ -26,7 +26,7 @@ enum OnboardingIntelligence {
     static let offDetail = "Turn it on any time in Settings"
 
     /// Where Local Intelligence is offered: what it is, in one sentence.
-    static let localLead = "Dever can sum up long messages and long issues, and explain failed pipelines, with a model that runs on your Mac."
+    static let localLead = "A model on your Mac sums up long messages and issues, and explains failed pipelines."
 
     /// The answers the stage gives, in order. With Local Intelligence offered: download it, keep
     /// Apple's model alone (only where it can run now), or not now. Without: on or off.
@@ -53,54 +53,26 @@ enum OnboardingIntelligence {
         return terms
     }
 
-    /// One answer as its row draws it: what it is, what it does here, what it costs. The uses are
-    /// listed on the rows that name a model, the same three on each, so that the two read side by
-    /// side: the difference between them is the long issues and the download.
+    /// One answer as its row draws it: its name, and one line. The stage's lead says once what a
+    /// model does here; a row says only what sets it apart from the other, how well it does it
+    /// and what it costs. Three lines of checks and costs on each row made the stage a table to read.
     struct Option: Equatable {
-        struct Use: Equatable {
-            let name: String
-            let included: Bool
-        }
-
         let title: String
         let tag: String?
-        /// How well it does the job next to the other model, in a few words: the two are not
-        /// equal, and the choice is not only one of download size (local-model-benchmark.md, section 1).
-        var quality: String? = nil
-        let uses: [Use]
-        let cost: (symbol: String, text: String)?
-        let detail: String?
-
-        static func == (a: Option, b: Option) -> Bool {
-            a.title == b.title && a.tag == b.tag && a.quality == b.quality && a.uses == b.uses && a.detail == b.detail
-                && a.cost?.symbol == b.cost?.symbol && a.cost?.text == b.cost?.text
-        }
+        let detail: String
 
         /// The row as VoiceOver reads it, in one sentence.
-        var spoken: String {
-            var parts = [title]
-            if let quality { parts.append(quality) }
-            if !uses.isEmpty {
-                let done = uses.filter(\.included).map(\.name)
-                let left = uses.filter { !$0.included }.map(\.name)
-                parts.append("Sums up " + done.joined(separator: ", ") + (left.isEmpty ? "" : "; not " + left.joined(separator: ", ")))
-            }
-            if let cost { parts.append(cost.text) }
-            if let detail { parts.append(detail) }
-            return parts.joined(separator: ". ")
-        }
+        var spoken: String { "\(title). \(detail)" }
     }
 
-    /// What the benchmark found, in the user's terms: Gemma 4 E4B was fully useful in 22 cases of
-    /// 31 and stated something false in 2; Apple's model in 4 and 9.
-    static let localQuality = "The more accurate of the two"
-    static let appleQuality = "Less accurate, it can get details wrong"
-
-    /// The uses the rows compare, in the order the lead names them.
-    static func uses(local: Bool) -> [Option.Use] {
-        [.init(name: "Messages", included: true), .init(name: "Failed pipelines", included: true),
-         .init(name: "Long issues", included: local)]
+    /// What the benchmark found, in the user's terms (local-model-benchmark.md, section 1): Gemma 4
+    /// E4B was fully useful in 22 cases of 31 and stated something false in 2; Apple's model in 4
+    /// and 9, and its context is too short for a long issue.
+    /// Short enough for one line at the stage's width: a wrapped "5.2 / GB" is a line too many.
+    static var localDetail: String {
+        "More accurate, reads long issues · \(LocalModelOutlook.size(LocalModel.size).replacingOccurrences(of: " ", with: "\u{00A0}")) download"
     }
+    static let appleDetail = "Built in, no download · less accurate"
 
     static func option(_ answer: Answer, localOffered: Bool, recommended: Bool) -> Option {
         let tag = recommended && answer != .none ? "Recommended" : nil
@@ -108,15 +80,13 @@ enum OnboardingIntelligence {
         case .local:
             // The model's name alone: "by Google" beside it read as "your data goes to Google".
             // It is a file on the Mac; its maker is credited in Settings, with its licence.
-            return Option(title: "Gemma 4", tag: tag, quality: localQuality, uses: uses(local: true),
-                          cost: ("arrow.down.circle", "\(LocalModelOutlook.size(LocalModel.size)) downloaded once, then works offline"), detail: nil)
+            return Option(title: "Gemma 4", tag: tag, detail: localDetail)
         case .apple where localOffered:
-            return Option(title: "Apple Intelligence", tag: tag, quality: appleQuality, uses: uses(local: false),
-                          cost: ("checkmark.circle", "Built into macOS, nothing to download"), detail: nil)
+            return Option(title: "Apple Intelligence", tag: tag, detail: appleDetail)
         case .apple:
-            return Option(title: "Turn it on", tag: tag, uses: [], cost: nil, detail: onDetail)
+            return Option(title: "Turn it on", tag: tag, detail: onDetail)
         case .none:
-            return Option(title: "Not now", tag: nil, uses: [], cost: nil, detail: offDetail)
+            return Option(title: "Not now", tag: nil, detail: offDetail)
         }
     }
 
@@ -200,49 +170,22 @@ struct IntelligenceControls: View {
         .frame(maxWidth: 400, alignment: .leading)
     }
 
-    /// One answer, as the channel-naming stage draws its own: a ring, the title, then what it
-    /// does and what it costs, each on its own line and never cut; a lime edge on the one that holds.
+    /// One answer, as the channel-naming stage draws its own: a ring, the title, one line under
+    /// it; a lime edge on the one that holds.
     private func choice(_ option: OnboardingIntelligence.Option, selected: Bool, select: @escaping () -> Void) -> some View {
         Button(action: select) {
-            HStack(alignment: option.uses.isEmpty ? .center : .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 CheckCircle(on: selected).frame(width: 22)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(option.title).font(.system(size: 16, weight: .medium)).foregroundStyle(Soot.ink)
                         if let tag = option.tag {
                             Text(tag).font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.lime)
                         }
                     }
-                    if let quality = option.quality {
-                        Text(quality).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink.opacity(0.85))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !option.uses.isEmpty {
-                        HStack(spacing: 12) {
-                            ForEach(option.uses, id: \.name) { use in
-                                HStack(spacing: 4) {
-                                    Image(systemName: use.included ? "checkmark" : "xmark")
-                                        .font(.system(size: 10, weight: .semibold))
-                                    Text(use.name).font(.system(size: 13))
-                                }
-                                .foregroundStyle(use.included ? Soot.ink.opacity(0.85) : Soot.muted.opacity(0.7))
-                                .fixedSize()
-                            }
-                        }
-                    }
-                    if let cost = option.cost {
-                        HStack(spacing: 5) {
-                            Image(systemName: cost.symbol).font(.system(size: 11, weight: .medium))
-                            Text(cost.text).font(.system(size: 13))
-                        }
-                        .foregroundStyle(Soot.muted)
-                    }
-                    if let detail = option.detail {
-                        Text(detail).font(.system(size: 13)).foregroundStyle(Soot.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(option.detail).font(.system(size: 13)).foregroundStyle(Soot.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.top, option.uses.isEmpty ? 0 : 1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
