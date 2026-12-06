@@ -1270,6 +1270,9 @@ private struct IntelligenceSection: View {
 
     private var shown: [IntelligenceFeature] {
         !status.anyModel && status.availability == .unsupported ? [] : IntelligenceFeature.allCases.filter(IntelligenceFeature.shipped.contains)
+            // A switch for what no model here can run would do nothing: the issue summary waits
+            // for Local Intelligence. Captures show every switch.
+            .filter { IntelligenceStatus.snapshotOverride != nil || Intelligence.route($0, system: status.availability, local: status.local) != nil }
     }
     private var mark: IntelligenceFeature.BetaMark { IntelligenceFeature.betaMark(among: shown) }
 

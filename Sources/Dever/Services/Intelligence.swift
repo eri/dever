@@ -39,6 +39,23 @@ protocol LanguageModel: Sendable {
     /// A failed step read from the end of its log: whether the log states the error, the line
     /// that does, and one sentence.
     func explainFailure(instructions: String, prompt: String) async throws -> FailureAnswer
+    /// A long issue in two sentences: where it stands, what is left to settle.
+    func summariseIssue(instructions: String, prompt: String) async throws -> IssueSummaryAnswer
+}
+
+extension LanguageModel {
+    /// Out of the system model's reach (local-model-benchmark.md, section 4): only Local
+    /// Intelligence answers it.
+    func summariseIssue(instructions: String, prompt: String) async throws -> IssueSummaryAnswer {
+        throw IntelligenceError.unavailable
+    }
+}
+
+/// What the model says of one issue.
+struct IssueSummaryAnswer: Equatable, Sendable {
+    var standing: String
+    /// Empty when nothing is left to settle.
+    var toSettle: String
 }
 
 /// What the model says of one message.

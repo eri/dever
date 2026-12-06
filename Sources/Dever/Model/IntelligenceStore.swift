@@ -25,6 +25,7 @@ enum IntelligenceFeature: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .messageSummary: "A summary in their place, the original one click away"
         case .detectedMentions: "Someone speaks of you without an @"
+        case .issueSummary: "Where a long issue stands, with Local Intelligence"
         default: nil
         }
     }
@@ -68,7 +69,7 @@ enum IntelligenceFeature: String, CaseIterable, Identifiable, Sendable {
 
     /// The features that exist in this build. A feature not listed has no switch, no interface
     /// and no invitation; each phase of docs/on-device-ai.md adds its own here.
-    static let built: Set<IntelligenceFeature> = [.messageSummary, .explainFailure]
+    static let built: Set<IntelligenceFeature> = [.messageSummary, .explainFailure, .issueSummary]
 
     /// Built, or shown for a capture (`DEVER_SNAPSHOT_INTELLIGENCE`).
     static var shipped: Set<IntelligenceFeature> {

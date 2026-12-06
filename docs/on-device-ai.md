@@ -190,13 +190,35 @@ time; a bolder one would speak for the user. Writing on the user's behalf is not
 
 ### 5.5 Issue summary
 
-- **Where:** top of the reading column of the Linear issue page, above the description.
-- **When:** by itself when description and comments are long (threshold set after measuring; starting
-  point: 1,500 characters or 6 comments). Two lines: where the issue stands, what is left to settle.
-- **Reads:** `IssueStore.details`, already loaded. Derived data keyed by issue and `updatedAt`, memory only.
-- **Too long:** the description and the newest comments that fit; if the description alone does not
-  fit, no summary.
-- **Language:** as 5.1.
+**Built, on Local Intelligence only.** Apple's model got none of three issues right in the benchmark;
+Gemma 4 E4B got all three (local-model-benchmark.md, section 4). Without Local Intelligence the feature
+has no switch and nothing shows.
+
+- **Where:** at the head of the Description card of the Linear issue page, above the description,
+  behind the sparkle (`IssueSummaryBlock`). The description, the activity and the comments stay where
+  they are, readable at once (rule 6).
+- **When:** by itself when the issue is long: 1,500 characters of description and comments, or 6
+  comments (`IssueSummary.minimumCharacters`, `minimumComments`; starting points, section 10). Two
+  sentences: where the issue stands now (the latest state or decision, a later comment counting over
+  an earlier one), and what is left to settle and who it waits for, left out when nothing is.
+- **Reads:** `IssueStore.details`, already loaded: no request. Markdown read as text (pictures and HTML
+  dropped, links keep their words). Kept in `IntelligenceStore`, memory only, keyed by issue and
+  version (`updatedAt`, the number of comments and the latest comment's `updatedAt`): an edit or a new
+  comment writes it again; the older text stays on screen meanwhile.
+- **Too long:** the title and description, then the newest comments that fit (8,192 tokens of context,
+  300 kept for the answer); the note then says "Covers the description and the last 30 of 50
+  comments". If the description alone does not fit, no summary.
+- **Language:** as the other summaries (Settings › Intelligence › Language).
+- **Instructions and shape:** the benchmark's own (job f), `standing` then `toSettle`, 25 words each;
+  a sentence over 220 characters is not shown.
+- **Measured in the app** (`RealLocalModelTests.testIssueSummariesOfTheBenchmark`, release build, the
+  benchmark's three invented issues): 2 to 4 s each, the model already loaded. The open choice reads
+  "leans toward" and not "decided", the reversed decision gives the later one (portrait), the 50-comment
+  issue gives the merged fix and the build with the store.
+- **Data contract.** Reads: the issue detail in `IssueStore`, nothing remote. Writes: none. Invalidates:
+  nothing. Budget: follows the issue detail (60 s while visible): a new version is written again.
+  Loading: skeleton lines in the block's place while there is no text. Failure: rule 4, the block is
+  not shown. Exits: none. Cost: one generation of 2 to 5 s per version of a long issue opened.
 
 ### 5.6 Explain a pipeline failure
 
@@ -519,7 +541,7 @@ and takes over long messages and failed pipelines from Apple's model.
 | 1b. Long messages | **Built:** 5.7, with kinds and the arrow for what is asked of the user, tuned on real channels. | 0 |
 | 2. Writing | **Dropped:** issue from a message (5.3) and the reply draft (5.4). | 0 |
 | 2b. Detected mentions | **Dropped:** built by name in code, removed (5.2). | |
-| 3. Issue summary | 5.5. | 0 |
+| 3. Issue summary | **Built** on Local Intelligence (5.5). | 0, Local Intelligence |
 | 4. Pipeline failure | **Built:** the failed checks and the log tail read on click, then 5.6. | 0 |
 
 Each phase updates data-freshness.md (a budget row for each new kind of data in section 4, the new exits

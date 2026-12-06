@@ -349,7 +349,10 @@ struct IssueDetailView: View {
                 }
             }
             card(symbol: "doc.text", title: "Description") {
-                description(d)
+                VStack(alignment: .leading, spacing: 0) {
+                    IssueSummaryBlock(detail: d)
+                    description(d)
+                }
             }
             card(symbol: "bubble.left.and.bubble.right", title: "Activity") {
                 activity(d)
