@@ -221,7 +221,8 @@ struct IntelligenceInvitation: View {
 
     private var availability: IntelligenceAvailability { forced ?? status.availability }
     private var shown: Bool {
-        forced != nil || (availability.fixable && !dismissed && IntelligenceFeature.shipped.contains(.messageSummary))
+        forced != nil || (availability.fixable && status.local != .available && !dismissed
+                           && IntelligenceFeature.shipped.contains(.messageSummary))
     }
 
     var body: some View {

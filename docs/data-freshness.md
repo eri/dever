@@ -267,6 +267,7 @@ Refresh every. "Volatile" is the cadence while something is in flight.
 | Slack channel: new messages | 20 s | | reply sent, activation | `oldest` cursor |
 | Slack channel: edits, reactions, reply counts of what is shown | 60 s | | reaction or reply made here (local, at once) | latest page |
 | Summary and kind of a long Slack message (generated on the Mac from the message already in `SlackStore`) | follows the message: rewritten when it is edited | | the message entering the rail or being listed as a long mention on the Overview (one entry for both), an edit, the model becoming ready, its switch | no request: derived, in memory (`IntelligenceStore`) and kept on disk between launches while the message is unread (`SummaryCache`): dropped when the message is read, after the "Quiet" days of Settings (14), or with its switch |
+| Summary of a long Linear issue (generated on the Mac by Local Intelligence from the detail already in `IssueStore`) | follows the issue detail: written again when the issue, its comment count or its latest comment changes | | the issue page opening, the model being installed, its switch | no request: derived, memory only (`IntelligenceStore`) |
 | Slack read cursor, unread, mentions | 20 s | | mark read (local, at once), activation. A cursor moved back in Slack ("Mark unread") wins over what was read here, except in the 10 s after a move made here | `conversations.info` |
 | Thread replies (open thread) | 20 s | | reply sent | `conversations.replies` |
 | Linear issue rows, blockers | 60 s | | any issue write (local, at once), activation | `updatedAt` delta |
@@ -281,6 +282,7 @@ Refresh every. "Volatile" is the cadence while something is in flight.
 | Project lead, team, target date, and the Linear project's own status (In Progress, Completed…) | 15 min | | "Mark as done" and "Reopen" (the status, local, at once); the confirmation opening (read then, whatever its age) | one small query; the status rides on the facts query, no request more |
 | A done project (marked as done in Dever) | none: it is not read behind the scenes, has no Overview row and sends no alert | | its page opening, Refresh on it (read once, no poll); reopening (read at once, alone) | nothing |
 | Mentions of you in a done project's channel (the one thing a done project is watched for) | 10 min, 30 min in Low Power Mode, whether Dever is in front or not | | the watch only (`CompletionStore.watch`, after the Overview's cycle); reading the message in Dever (local, at once) | one `conversations.history` per done project with a channel, from the newest message seen: about 0.2 kB when nothing is new, 6 an hour per project. Only when a mention is found or held: one `conversations.info` for Slack's read cursor. Replies inside a thread are not seen, as on the rows of active projects |
+| Local Intelligence's files (Gemma 4 E4B at a pinned revision, `LocalModelStore`) | none: they change only with an app release | | the user's yes (Settings › Intelligence, onboarding), Resume, Try again; resumed at launch while asked for | 5.2 GB once, by byte ranges from where it stopped, nothing of the user's sent; every file checked against its SHA-256 once, sizes and a marker at each launch; no request otherwise |
 | Slack members · custom emoji | 15 min · 1 h | | | disk copy |
 | Linear members' emails (to show their Slack photo, `PeopleIndex`) | 1 h | | | one `users { id email }` query; Slack's side rides on the members list above |
 | Catalogues in pickers (channels, Linear projects, repositories, pull requests) | on opening the picker | | | |
@@ -372,11 +374,11 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 | Exit or action | May have changed | Today | Target |
 | --- | --- | --- | --- |
 | Stay on the screen | Merges into staging, the QA tag, the release pull request, by others | Not offered | The heads every minute within the 2 min budget; rows change in place. The step of the cycle follows the clock without a request |
-| "Open release request" / "Create release request", "Open back-merge", a pull request or a shipped release opened on GitHub | The release pull request, a merge, a back-merge | Not offered | `ReleaseStore.opened`: the feed and the Overview's release line are read in full when Dever is in front again |
+| "Open release request" / "Create release request" (or "Create it anyway" before everything is done), "Open back-merge", a pull request or a shipped release opened on GitHub | The release pull request, a merge, a back-merge | Not offered | `ReleaseStore.opened`: the feed and the Overview's release line are read in full when Dever is in front again |
 | Fix / Hotfix / To check on a merge after the QA tag | One pull request's labels | Not offered | Optimistic in `ReleaseStore.classify`, replaced by GitHub's answer, put back on refusal and said under the list. Nothing another screen shows |
 | "Draft the ask in Slack", then "Send" | The project's channel | Not offered | Nothing is posted before "Send" on the message the user read; then one `chat.postMessage`, and the channel's next poll shows it on the project page |
-| Open a ticket of a group and come back | That issue | Not offered | The issue page's own rules; the screen is derived from `IssueStore`, so a move made there shows here |
-| Change the grouping, search what shipped | Nothing remote | Not offered | Derived from what is held; the grouping is kept (`releases.grouping`) |
+| Open a ticket of a tile or of a group and come back | That issue | Not offered | The issue page's own rules; the screen is derived from `IssueStore`, so a move made there shows here |
+| Open a tile, unfold "On board" or "Shipped", change the grouping, search what shipped | Nothing remote | Not offered | Derived from what is held; the grouping is kept (`releases.grouping`). The dates of the week and the percentage tested are the calendar and `IssueStore`'s issues: no request |
 | A failed read | | Not offered | What is held stays; the head says "Read 12 min ago, couldn't refresh" with "Check now". With nothing held yet: the reason and "Try again" |
 
 ### Settings › Agents: worktrees
@@ -416,6 +418,7 @@ already exists for this).
 | Settings › Agents: each repository's clone, where each tool opens | Nothing remote: which local clone a launch uses | Not offered | The folders are read when the page opens and at each launch; no request |
 | Settings › Agents: Connect / Disconnect an agent | Whether Dever hears that agent's sessions | Not offered | The agent itself is asked for its plugin list when the page opens and after each change; sessions already known stay until they end |
 | Settings › Agents: what is left of each agent's plan | The usage, by work done in the tool | Not offered | Read on opening the page when older than 5 min; a failed reading keeps the last value with its time and the tool's own reason |
+| Settings › Intelligence or onboarding: Download, Cancel, Remove Local Intelligence | Which model each feature runs on | Not offered | `IntelligenceStatus.local` read again when the files are checked or removed (`Intelligence.route` follows it); texts already written stay until their input changes; Remove lets the model's memory go first |
 | System Settings for Apple Intelligence and back (Settings › Intelligence, the invitation in the Slack rail, the Intelligence stage of onboarding) | Whether the Mac's model can be used | Read again on activation and when the system says it changed (`IntelligenceStatus`); no request | Keep |
 
 ### Onboarding

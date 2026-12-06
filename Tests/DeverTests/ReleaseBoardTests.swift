@@ -222,6 +222,78 @@ final class ReleaseBoardTests: XCTestCase {
         XCTAssertEqual(ReleaseBoard.Tag(name: "qa-2026-12-07", sha: "s", date: date(7, 8)).words, "the QA tag")
     }
 
+    func testThePathLeadsToTheReleaseRequestOneStepAtATime() {
+        var (feed, projects) = scene()
+        feed.heads.tags = [.init(name: "qa-2026-12-07", sha: "elsewhere", date: date(7, 8))]
+        let monday = ReleaseCycle.moment(at: date(7, 10), calendar: calendar)
+        var board = ReleaseBoard.board(feed: feed, projects: projects, step: monday.step)
+        var path = ReleaseBoard.path(board, moment: monday, requestOpen: false, calendar: calendar)
+        XCTAssertEqual(path.steps.map(\.kind), [.freeze, .qa, .classify, .go, .backMerge, .request])
+        XCTAssertEqual(path.steps.map(\.state), [.done, .done, .now, .ahead, .ahead, .ahead])
+        XCTAssertEqual(path.now, .classify)
+        XCTAssertEqual(path.left, 3)
+        XCTAssertEqual(path.verdict, "3 steps before the release")
+        XCTAssertFalse(path.ready)
+        XCTAssertEqual(path.steps[1].detail, "qa-2026-12-07")
+        XCTAssertEqual(path.total, board.groups(.project).map(\.total).reduce(0, +))
+
+        // Classified, merged back: what is left is the go, and the request waits for it.
+        if let i = feed.staged.firstIndex(where: { $0.number == 17 }) { feed.staged[i].labels = ["release-fix"] }
+        feed.heads.productionOnly = []
+        board = ReleaseBoard.board(feed: feed, projects: projects, step: monday.step)
+        path = ReleaseBoard.path(board, moment: monday, requestOpen: false, calendar: calendar)
+        XCTAssertEqual(path.steps.map(\.kind), [.freeze, .qa, .classify, .go, .request])
+        XCTAssertEqual(path.now, .go)
+        XCTAssertEqual(path.steps.last?.state, .ahead)
+        XCTAssertEqual(path.verdict, "1 step before the release")
+
+        // Nothing after the tag, no followed project on board: the steps that do not apply are left out.
+        feed.staged.removeAll { $0.number >= 10 }
+        board = ReleaseBoard.board(feed: feed, projects: projects, step: monday.step)
+        path = ReleaseBoard.path(board, moment: monday, requestOpen: false, calendar: calendar)
+        XCTAssertFalse(path.steps.contains { $0.kind == .classify || $0.kind == .go })
+
+        // Before the freeze, the freeze is the step to wait for.
+        let thursday = ReleaseCycle.moment(at: date(3, 10), calendar: calendar)
+        path = ReleaseBoard.path(board, moment: thursday, requestOpen: false, calendar: calendar)
+        XCTAssertEqual(path.now, .freeze)
+        XCTAssertEqual(path.steps.first?.title, "Freeze")
+    }
+
+    func testTheWeekIsSaidByItsKeyDates() {
+        let monday = ReleaseCycle.moment(at: date(7, 10), calendar: calendar)
+        let dates = ReleaseCycle.milestones(monday, at: date(7, 10))
+        XCTAssertEqual(dates.map(\.kind), [.freeze, .testing, .go, .production])
+        XCTAssertEqual(dates.map(\.passed), [true, true, false, false])
+        XCTAssertEqual(dates.map { ReleaseCycle.stamp($0.date, calendar: calendar) },
+                       ["Fri 4 Dec · 12:00", "Mon 7 Dec", "Tue 8 Dec · 17:00", "Wed 9 Dec"])
+        // A third for each stretch: Monday 10:00 is 10 of the 41 hours of testing into the second.
+        XCTAssertEqual(ReleaseCycle.progress(monday, at: date(7, 10)), (1 + 10.0 / 41) / 3, accuracy: 0.001)
+        XCTAssertEqual(ReleaseCycle.progress(monday, at: date(3, 10)), 0)
+        XCTAssertEqual(ReleaseCycle.progress(monday, at: date(9, 8)), 1)
+
+        XCTAssertEqual(ReleaseCycle.standing(monday, tested: 24, total: 34, calendar: calendar), "Testing, 71 % done")
+        XCTAssertEqual(ReleaseCycle.standing(monday, tested: 0, total: 0, calendar: calendar), "Testing in progress")
+        let friday = ReleaseCycle.moment(at: date(4, 13), calendar: calendar)
+        XCTAssertEqual(ReleaseCycle.standing(friday, tested: 0, total: 0, calendar: calendar), "Frozen, testing starts Mon")
+        // 100 is kept for when everything is tested.
+        XCTAssertEqual(ReleaseCycle.percent(199, 200), 99)
+        XCTAssertEqual(ReleaseCycle.percent(5, 5), 100)
+    }
+
+    func testThePathIsReadyOnceEveryStepIsDone() {
+        var board = ReleaseBoard.Board()
+        board.tag = .init(name: "qa-2026-12-07", sha: "s", date: date(7, 8))
+        let tuesday = ReleaseCycle.moment(at: date(8, 18), calendar: calendar)
+        var path = ReleaseBoard.path(board, moment: tuesday, requestOpen: false, calendar: calendar)
+        XCTAssertTrue(path.ready)
+        XCTAssertEqual(path.now, .request)
+        XCTAssertEqual(path.verdict, "Ready for the release request")
+        path = ReleaseBoard.path(board, moment: tuesday, requestOpen: true, calendar: calendar)
+        XCTAssertEqual(path.steps.last?.state, .done)
+        XCTAssertEqual(path.verdict, "Release request is open")
+    }
+
     func testAKindIsOneLabelAmongThePullRequestsOwn() {
         XCTAssertEqual(ReleaseBoard.Kind.of(["bug", "Release-To-Check"]), .toCheck)
         XCTAssertNil(ReleaseBoard.Kind.of(["bug"]))

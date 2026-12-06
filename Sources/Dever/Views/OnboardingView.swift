@@ -28,11 +28,12 @@ struct OnboardingView: View {
         }
 
         /// Intelligence is a stage where the Mac can run Apple's model, now or after a change in
-        /// System Settings, and a use of it exists. Elsewhere there is nothing to choose and
-        /// nothing to fix: the stage and its progress mark are left out.
+        /// System Settings, or is offered Local Intelligence, and a use of it exists. Elsewhere
+        /// there is nothing to choose and nothing to fix: the stage and its progress mark are left out.
         static func offersIntelligence(_ availability: IntelligenceAvailability,
-                                       features: [IntelligenceFeature] = OnboardingIntelligence.features) -> Bool {
-            availability != .unsupported && !features.isEmpty
+                                       features: [IntelligenceFeature] = OnboardingIntelligence.features,
+                                       localOffered: Bool = LocalModelOutlook.offered()) -> Bool {
+            (availability != .unsupported || localOffered) && !features.isEmpty
         }
 
         /// The stages of this Mac's flow, in order.

@@ -122,11 +122,12 @@ enum MessageSummary {
                              kind: kinds.first { $0.lowercased() == answer.kind.lowercased() })
     }
 
-    /// Asks the model, behind anything on screen that waits for it. A message longer than the
-    /// context is read from its start, as far as fits.
+    /// Asks the model, behind anything on screen that waits for it: Local Intelligence once
+    /// installed, Apple's model otherwise. A message longer than the context is read from its
+    /// start, as far as fits.
     static func write(_ input: Input, with intelligence: Intelligence = .shared) async throws -> GeneratedText {
         if IntelligenceStatus.snapshotOverride != nil { return sample }
-        return try await intelligence.perform(.background) { model in
+        return try await intelligence.perform(.background, for: .messageSummary) { model in
             let instructions = instructions(input)
             let room = TextBudget.room(contextSize: model.contextSize, instructions: await model.tokenCount(instructions), reserve: 200)
             var prompt = "\(input.author): \(input.text)"

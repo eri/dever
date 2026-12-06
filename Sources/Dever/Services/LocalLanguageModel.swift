@@ -62,6 +62,12 @@ struct AnswerShape: Sendable {
         Field(name: "kind", kind: .oneOf(MessageSummary.kinds), description: "Request: the author asks someone to do, send, check, fix or decide something. Question: the author asks for an answer or an opinion. Problem: a bug, a failure, a delay or a risk is reported and no one in particular is asked. Update: only when nothing is asked and no bug, failure, delay or risk is reported, such as progress, news, a decision, a welcome"),
     ])
 
+    /// The benchmark's issue summary (job f), in its words.
+    static let issueSummary = AnswerShape(fields: [
+        Field(name: "standing", kind: .string, description: "Where the issue stands now, in one sentence of at most 25 words: the latest state of the work or the latest decision"),
+        Field(name: "toSettle", kind: .string, description: "What is left to settle, in one sentence of at most 25 words: the open question, the pending decision or the next step, and who it waits for. Empty when nothing is left to settle"),
+    ])
+
     /// The system model's `FailureShape`: the model decides, then points at the line, then writes.
     static let failure = AnswerShape(fields: [
         Field(name: "logStatesTheError", kind: .boolean, description: "True only when a line of the log reports the error that made the step fail. False when the step only stops with an exit code and no line says what went wrong"),
@@ -136,7 +142,13 @@ final class LocalLanguageModel: LanguageModel, @unchecked Sendable {
         return FailureAnswer(stated: shape.logStatesTheError, line: shape.line, sentence: shape.sentence)
     }
 
-    /// One answer forced to `shape`, decoded. Greedy: the same input gives the same answer.
+    func summariseIssue(instructions: String, prompt: String) async throws -> IssueSummaryAnswer {
+        struct Shape: Decodable { var standing: String; var toSettle: String }
+        let shape: Shape = try await guided(instructions: instructions, prompt: prompt, shape: .issueSummary, maximumTokens: 200)
+        return IssueSummaryAnswer(standing: shape.standing, toSettle: shape.toSettle)
+    }
+
+    /// One answer forced to `shape`, decoded. Greedy, though the GPU's sums make passes differ now and then.
     func guided<T: Decodable>(instructions: String, prompt: String, shape: AnswerShape, maximumTokens: Int) async throws -> T {
         let schema = shape.schema
         let instructions = instructions + "\n" + shape.instructions

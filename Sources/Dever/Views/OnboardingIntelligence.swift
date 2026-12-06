@@ -1,12 +1,13 @@
 import SwiftUI
 
 // The Intelligence stage of onboarding (docs/on-device-ai.md, section 6): one question, whether
-// Dever uses the model built into the Mac. It says whose model it is (Apple Intelligence), what
-// it does here, and what it costs (nothing to install, nothing leaves the Mac); two rows answer
-// it, on or off, over the same keys as Settings › Intelligence, and on the stage a long message
-// and a failed pipeline show the answer. While the model is off or not ready, the reason and the
-// way to System Settings instead of the rows. On a Mac that can never run the model the stage
-// is not part of the flow at all.
+// Dever uses a model on the Mac, and which. Where Local Intelligence is offered (Apple silicon,
+// 16 GB or more): download it, Apple's model alone (where it runs now), or not now. Elsewhere it
+// says whose model it is (Apple Intelligence), what it does here, and what it costs; two rows
+// answer it, on or off, over the same keys as Settings › Intelligence, and on the stage a long
+// message and a failed pipeline show the answer. While Apple's model is off or not ready and
+// nothing is offered instead, the reason and the way to System Settings instead of the rows. On
+// a Mac with no model to offer, the stage is not part of the flow at all.
 
 /// The uses the stage presents, in its order: those that exist in this build and have a picture.
 enum OnboardingIntelligence {
@@ -24,13 +25,88 @@ enum OnboardingIntelligence {
     static let onDetail = "Long messages summed up, failures explained"
     static let offDetail = "Turn it on any time in Settings"
 
-    /// What it costs, as short facts with a glyph each. "Nothing to install" only while the
-    /// model is there: off or not ready, the system may still have it to fetch. Never a word
-    /// on speed or power: a summary keeps the Mac's chip busy for a second or three.
-    static func terms(_ availability: IntelligenceAvailability) -> [(symbol: String, text: String)] {
+    /// Where Local Intelligence is offered: what it is, in one sentence.
+    static let localLead = "Dever can sum up long messages and long issues, and explain failed pipelines, with a model that runs on your Mac."
+
+    /// The answers the stage gives, in order. With Local Intelligence offered: download it, keep
+    /// Apple's model alone (only where it can run now), or not now. Without: on or off.
+    enum Answer: Equatable, Sendable { case local, apple, none }
+
+    static func answers(_ availability: IntelligenceAvailability, localOffered: Bool) -> [Answer] {
+        guard localOffered else { return availability == .available ? [.apple, .none] : [] }
+        return availability == .available ? [.local, .apple, .none] : [.local, .none]
+    }
+
+    /// The answer that holds: Local Intelligence asked for or there, else whether any use is on
+    /// with Apple's model there to run it.
+    static func current(on: Bool, local: Bool, apple: Bool) -> Answer {
+        local ? .local : on && apple ? .apple : .none
+    }
+
+    /// What both answers share, as short facts with a glyph each, under the rows. "Nothing to
+    /// install" only while Apple's model is there and nothing is offered to download: off or not
+    /// ready, the system may still have it to fetch; where the download is offered its row says what
+    /// each answer costs. Never a word on speed: a summary keeps the Mac's chip busy for a second or three.
+    static func terms(_ availability: IntelligenceAvailability, localOffered: Bool = false) -> [(symbol: String, text: String)] {
         var terms = [(Glyph.thisMac.symbol, "Runs on your Mac's own chip"), ("lock", "Nothing leaves it")]
-        if availability == .available { terms.append(("checkmark.circle", "Nothing to install")) }
+        if !localOffered && availability == .available { terms.append(("checkmark.circle", "Nothing to install")) }
         return terms
+    }
+
+    /// One answer as its row draws it: what it is, what it does here, what it costs. The uses are
+    /// listed on the rows that name a model, the same three on each, so that the two read side by
+    /// side: the difference between them is the long issues and the download.
+    struct Option: Equatable {
+        struct Use: Equatable {
+            let name: String
+            let included: Bool
+        }
+
+        let title: String
+        let tag: String?
+        let uses: [Use]
+        let cost: (symbol: String, text: String)?
+        let detail: String?
+
+        static func == (a: Option, b: Option) -> Bool {
+            a.title == b.title && a.tag == b.tag && a.uses == b.uses && a.detail == b.detail
+                && a.cost?.symbol == b.cost?.symbol && a.cost?.text == b.cost?.text
+        }
+
+        /// The row as VoiceOver reads it, in one sentence.
+        var spoken: String {
+            var parts = [title]
+            if !uses.isEmpty {
+                let done = uses.filter(\.included).map(\.name)
+                let left = uses.filter { !$0.included }.map(\.name)
+                parts.append("Sums up " + done.joined(separator: ", ") + (left.isEmpty ? "" : "; not " + left.joined(separator: ", ")))
+            }
+            if let cost { parts.append(cost.text) }
+            if let detail { parts.append(detail) }
+            return parts.joined(separator: ". ")
+        }
+    }
+
+    /// The uses the rows compare, in the order the lead names them.
+    static func uses(local: Bool) -> [Option.Use] {
+        [.init(name: "Messages", included: true), .init(name: "Failed pipelines", included: true),
+         .init(name: "Long issues", included: local)]
+    }
+
+    static func option(_ answer: Answer, localOffered: Bool, recommended: Bool) -> Option {
+        let tag = recommended && answer != .none ? "Recommended" : nil
+        switch answer {
+        case .local:
+            return Option(title: "Gemma 4, by \(LocalModel.maker)", tag: tag, uses: uses(local: true),
+                          cost: ("arrow.down.circle", "\(LocalModelOutlook.size(LocalModel.size)) download, in the background"), detail: nil)
+        case .apple where localOffered:
+            return Option(title: "Apple Intelligence", tag: tag, uses: uses(local: false),
+                          cost: ("checkmark.circle", "Built into macOS, nothing to download"), detail: nil)
+        case .apple:
+            return Option(title: "Turn it on", tag: tag, uses: [], cost: nil, detail: onDetail)
+        case .none:
+            return Option(title: "Not now", tag: nil, uses: [], cost: nil, detail: offDetail)
+        }
     }
 
     /// What the model's state means here, while there is nothing to switch.
@@ -43,6 +119,7 @@ enum OnboardingIntelligence {
 
 struct IntelligenceControls: View {
     @ObservedObject private var status = IntelligenceStatus.shared
+    @ObservedObject private var localModel = LocalModelStore.shared
     @AppStorage(IntelligenceFeature.messageSummary.settingKey) private var summaries = true
     @AppStorage(IntelligenceFeature.explainFailure.settingKey) private var failures = true
     let next: () -> Void
@@ -52,23 +129,28 @@ struct IntelligenceControls: View {
         OnboardingIntelligence.features.contains { $0 == .messageSummary ? summaries : failures }
     }
 
-    /// The answer, written at once to the keys Settings reads, every use together.
-    private func choose(_ value: Bool) {
-        for feature in OnboardingIntelligence.features { IntelligencePreferences.set(feature, on: value) }
+    private var localOffered: Bool { localModel.state != .notOffered }
+    private var local: Bool { localModel.wanted || localModel.state == .installed }
+    private var answer: OnboardingIntelligence.Answer { OnboardingIntelligence.current(on: on, local: local, apple: status.availability == .available) }
+
+    /// The answer, written at once to the keys Settings reads, every use together; Local
+    /// Intelligence downloaded in the background, or a download under way stopped.
+    private func choose(_ value: OnboardingIntelligence.Answer) {
+        for feature in OnboardingIntelligence.features { IntelligencePreferences.set(feature, on: value != .none) }
+        if value == .local { localModel.download() } else if localModel.state != .installed { localModel.cancel() }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             // The sparkle is the mark every generated text carries in the app, here lit and alive.
             StageHead(eyebrow: OnboardingIntelligence.name, symbol: "sparkles", title: "Skip the long reads",
-                      lead: OnboardingIntelligence.lead, twinkles: true, beta: true)
+                      lead: localOffered ? OnboardingIntelligence.localLead : OnboardingIntelligence.lead,
+                      twinkles: true, beta: true)
             Group {
-                if status.availability == .available {
+                let answers = OnboardingIntelligence.answers(status.availability, localOffered: localOffered)
+                if !answers.isEmpty {
                     VStack(spacing: 8) {
-                        choice(selected: on, title: "Turn it on", tag: "Recommended",
-                               detail: OnboardingIntelligence.onDetail) { choose(true) }
-                        choice(selected: !on, title: "Not now", tag: nil,
-                               detail: OnboardingIntelligence.offDetail) { choose(false) }
+                        ForEach(answers, id: \.self) { row($0, first: $0 == answers.first) }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Local Intelligence")
@@ -85,9 +167,14 @@ struct IntelligenceControls: View {
         .motion(Motion.ui, fade: true, value: status.availability)
     }
 
+    private func row(_ value: OnboardingIntelligence.Answer, first: Bool) -> some View {
+        let option = OnboardingIntelligence.option(value, localOffered: localOffered, recommended: first)
+        return choice(option, selected: answer == value) { choose(value) }
+    }
+
     /// The facts on one line where they fit, one under the other where they do not.
     private var terms: some View {
-        let labels = ForEach(OnboardingIntelligence.terms(status.availability), id: \.text) { term in
+        let labels = ForEach(OnboardingIntelligence.terms(status.availability, localOffered: localOffered), id: \.text) { term in
             HStack(spacing: 6) {
                 Image(systemName: term.symbol).font(.system(size: 12, weight: .medium)).frame(width: 16)
                     .accessibilityHidden(true)
@@ -102,30 +189,54 @@ struct IntelligenceControls: View {
         .frame(maxWidth: 400, alignment: .leading)
     }
 
-    /// One of the two answers, as the channel-naming stage draws its own: a ring, the title,
-    /// one short line, a lime edge on the one that holds.
-    private func choice(selected: Bool, title: String, tag: String?, detail: String, select: @escaping () -> Void) -> some View {
+    /// One answer, as the channel-naming stage draws its own: a ring, the title, then what it
+    /// does and what it costs, each on its own line and never cut; a lime edge on the one that holds.
+    private func choice(_ option: OnboardingIntelligence.Option, selected: Bool, select: @escaping () -> Void) -> some View {
         Button(action: select) {
-            HStack(spacing: 12) {
+            HStack(alignment: option.uses.isEmpty ? .center : .top, spacing: 12) {
                 CheckCircle(on: selected).frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(Soot.ink)
-                        if let tag {
+                        Text(option.title).font(.system(size: 16, weight: .medium)).foregroundStyle(Soot.ink)
+                        if let tag = option.tag {
                             Text(tag).font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.lime)
                         }
                     }
-                    Text(detail).font(.system(size: 13)).foregroundStyle(Soot.muted).lineLimit(1)
+                    if !option.uses.isEmpty {
+                        HStack(spacing: 12) {
+                            ForEach(option.uses, id: \.name) { use in
+                                HStack(spacing: 4) {
+                                    Image(systemName: use.included ? "checkmark" : "xmark")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(use.name).font(.system(size: 13))
+                                }
+                                .foregroundStyle(use.included ? Soot.ink.opacity(0.85) : Soot.muted.opacity(0.7))
+                                .fixedSize()
+                            }
+                        }
+                    }
+                    if let cost = option.cost {
+                        HStack(spacing: 5) {
+                            Image(systemName: cost.symbol).font(.system(size: 11, weight: .medium))
+                            Text(cost.text).font(.system(size: 13))
+                        }
+                        .foregroundStyle(Soot.muted)
+                    }
+                    if let detail = option.detail {
+                        Text(detail).font(.system(size: 13)).foregroundStyle(Soot.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                Spacer()
+                .padding(.top, option.uses.isEmpty ? 0 : 1)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 64)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(minHeight: 64)
             .background(Soot.surface, in: RoundedRectangle(cornerRadius: Soot.radius))
             .overlay(RoundedRectangle(cornerRadius: Soot.radius).strokeBorder(selected ? Soot.lime.opacity(0.5) : .clear))
         }
         .buttonStyle(RowButton(lift: .tone, radius: Soot.radius))
-        .accessibilityLabel("\(title). \(detail)")
+        .accessibilityLabel(option.spoken)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

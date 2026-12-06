@@ -140,6 +140,26 @@ final class FailureExplanationTests: XCTestCase {
         let invented = try await FailureExplanation.write(job: "lint", step: "Install", excerpt: excerpt, with: Intelligence(model: model))
         XCTAssertNil(invented)
     }
+
+    func testLocalIntelligenceExplainsOnceInstalledAndTheChecksStillHold() async throws {
+        let system = LogModel()
+        let local = LogModel()
+        let intelligence = Intelligence(model: system, local: local)
+        local.answer = .init(stated: true, line: error, sentence: "The request to the npm registry failed.")
+        let sentence = try await FailureExplanation.write(job: "lint", step: "Install", excerpt: excerpt, with: intelligence)
+        XCTAssertEqual(sentence, "The request to the npm registry failed.")
+        XCTAssertEqual(local.prompts.count, 1)
+        XCTAssertTrue(system.prompts.isEmpty)
+        // "The log does not say" is still Dever's: the local model is not asked either.
+        let quiet = PipelineLog.Excerpt(command: "./deploy.sh", output: ["Waiting for environment to become ready"], errors: ["Process completed with exit code 1."])
+        let none = try await FailureExplanation.write(job: "deploy", step: nil, excerpt: quiet, with: intelligence)
+        XCTAssertNil(none)
+        XCTAssertEqual(local.prompts.count, 1)
+        // And a line it did not copy from the log shows nothing.
+        local.answer = .init(stated: true, line: "error: invented", sentence: "Something else failed.")
+        let invented = try await FailureExplanation.write(job: "lint", step: "Install", excerpt: excerpt, with: intelligence)
+        XCTAssertNil(invented)
+    }
 }
 
 @MainActor

@@ -116,8 +116,8 @@ puts a made-up agent session on the `agent` scene's issue (`finished` adds the a
 The board only lists sessions on an issue of a followed project, so its states are captured with Dever Canary: `DEVER_SNAPSHOT_DIR=… "build/Dever Canary.app/Contents/MacOS/Dever"` shows an agent waiting, one to review and one at work; add `DEVER_SNAPSHOT_AGENT_SESSION=quiet` for the board with no session, which lists the issues ready to start.
 The Releases screen runs on made-up data in Dever Canary (a Monday of QA) and is captured there as `releases-{dark,light}.png`; in a capture run of
 either app `DEVER_SNAPSHOT_RELEASES=qa|open|go|loading` picks the moment of the week (`open`: a Thursday with little on staging and no QA tag,
-`go`: Tuesday evening with the release pull request open, `loading`: nothing read yet; `live` in Dever itself: the real screen, read from GitHub); `DEVER_SNAPSHOT_RELEASES_SHOW=tickets|ask|search` unfolds
-the first group's tickets, opens the message drafted to ask for a go, or searches what shipped. See `Sources/Dever/Support/ReleaseDemo.swift`.
+`go`: Tuesday evening with the release pull request open, `loading`: nothing read yet; `live` in Dever itself: the real screen, read from GitHub); `DEVER_SNAPSHOT_RELEASES_SHOW=tickets|board|ask|search` opens
+a project's tickets under its tile, unfolds what is on board, opens the message drafted to ask for a go, or searches what shipped. See `Sources/Dever/Support/ReleaseDemo.swift`.
 `DEVER_SNAPSHOT_WORKTREES=1` puts one made-up worktree, merged and clean, on the first project: the line that proposes to remove it sits under its Delivery panel (`DEVER_SNAPSHOT_SCROLL_END=1` to see it).
 `DEVER_SNAPSHOT_ISSUE=1` opens the first project's first issue and saves `issue-{dark,light}.png` plus a `-end` capture
 scrolled to the comments; add `DEVER_SNAPSHOT_CHOICE=Status` (or `Priority`, `Assignee`) to open that chip's list, and
@@ -140,6 +140,8 @@ On-device intelligence: `DEVER_SNAPSHOT_INTELLIGENCE=available|notReady|off|unsu
 that state and shows every feature's interface (Settings › Intelligence included); with `DEVER_SNAPSHOT_GALLERY=1` it adds
 `generated-{dark,light}.png`, generated text in each of its states, and with `DEVER_SNAPSHOT_SUMMARIES=1`
 `summaries-{dark,light}-{waiting,landing-0…5,landed}.png`: a rail of made-up long messages whose summaries land one after the other.
+`DEVER_SNAPSHOT_LOCAL_MODEL=absent|downloading|interrupted|checking|noRoom|damaged|installed` stands in for Local
+Intelligence's files (Settings › Intelligence and the onboarding stage); nothing is downloaded or removed.
 With `DEVER_SNAPSHOT_OVERVIEW_DEMO=busy` the Overview's long mention shows as its summary (as its start with
 `DEVER_SNAPSHOT_INTELLIGENCE=off`; without the variable the Mac's own model writes it).
 Done projects: `DEVER_SNAPSHOT_DONE=list|list-open|mention|undo|confirm|reopen` with `DEVER_SNAPSHOT_OVERVIEW_DEMO=busy` adds two

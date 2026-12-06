@@ -355,7 +355,10 @@ struct IssueDetailView: View {
                 }
             }
             card(title: "Description") {
-                description(d)
+                VStack(alignment: .leading, spacing: 0) {
+                    IssueSummaryBlock(detail: d)
+                    description(d)
+                }
             }
             card(title: "Activity") {
                 activity(d)

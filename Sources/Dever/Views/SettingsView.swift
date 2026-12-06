@@ -21,7 +21,7 @@ struct SettingsView: View {
             let intelligence = LocalModelOutlook.settingsPage(
                 availability: IntelligenceStatus.shared.availability,
                 anyFeature: !IntelligenceFeature.shipped.isEmpty,
-                announced: LocalModelOutlook.announced())
+                offered: LocalModelOutlook.offered())
             return allCases.filter { $0 != .intelligence || intelligence }
         }
         var label: String {
@@ -1260,21 +1260,27 @@ private struct NotificationPreview: View {
 
 // MARK: - Intelligence
 
-/// What the Mac's own model does in Dever: one switch per use, the language of summaries, all
-/// marked Beta. While the model is off or not ready, the reason and the way to System Settings
-/// instead. Under either, on a Mac it could reach, the picture of the local model to come; on a
-/// Mac that cannot run Apple's model, that picture alone.
+/// What the Mac's models do in Dever: one switch per use, the language of summaries, all marked
+/// Beta. While no model can write (Apple's off or not ready, Local Intelligence not downloaded),
+/// the reason and the way to System Settings instead. Under either, on a Mac it is offered on,
+/// Local Intelligence and its download.
 private struct IntelligenceSection: View {
     @ObservedObject private var status = IntelligenceStatus.shared
     @AppStorage(IntelligencePreferences.summaryLanguageKey) private var language = IntelligencePreferences.SummaryLanguage.source.rawValue
 
     private var shown: [IntelligenceFeature] {
-        status.availability == .unsupported ? [] : IntelligenceFeature.allCases.filter(IntelligenceFeature.shipped.contains)
+        !status.anyModel && status.availability == .unsupported ? [] : IntelligenceFeature.allCases.filter(IntelligenceFeature.shipped.contains)
+            // A switch for what no model here can run would do nothing: the issue summary waits
+            // for Local Intelligence. Captures show every switch.
+            .filter { IntelligenceStatus.snapshotOverride != nil || Intelligence.route($0, system: status.availability, local: status.local) != nil }
     }
     private var mark: IntelligenceFeature.BetaMark { IntelligenceFeature.betaMark(among: shown) }
 
     private var headline: String {
-        switch status.availability {
+        if status.local == .available, status.availability != .available {
+            return mark == .none ? IntelligenceFeature.purpose + " Nothing leaves it." : IntelligenceFeature.betaHeadline
+        }
+        return switch status.availability {
         case .available: mark == .none ? IntelligenceFeature.purpose + " Nothing leaves it." : IntelligenceFeature.betaHeadline
         case .off: "Apple Intelligence is off on this Mac"
         case .notReady: "Apple Intelligence is not ready on this Mac yet"
@@ -1285,7 +1291,7 @@ private struct IntelligenceSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHead(title: "Intelligence", detail: headline, tag: mark == .page ? .beta : nil)
-            if status.availability == .available {
+            if status.anyModel {
                 ForEach(IntelligenceFeature.Group.allCases) { group in
                     let features = group.features.filter(shown.contains)
                     if !features.isEmpty {
@@ -1320,7 +1326,7 @@ private struct IntelligenceSection: View {
                 }
                 .padding(.bottom, 24)
             }
-            if LocalModelOutlook.announced() { ComingSoonBlock(today: status.availability != .unsupported) }
+            if LocalModelOutlook.offered() { LocalIntelligenceBlock(today: status.availability != .unsupported) }
         }
     }
 }

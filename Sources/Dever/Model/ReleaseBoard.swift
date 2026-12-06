@@ -568,3 +568,145 @@ enum ReleaseBoard {
         return lines.joined(separator: "\n")
     }
 }
+
+// MARK: - The path to the release
+
+extension ReleaseBoard {
+    /// What stands between now and the release request, in the order it is done. The screen
+    /// leads with it: a verdict, then the steps, the first one not done being the one to do now.
+    /// A step that does not apply this week (no merge after the tag, no hotfix off staging, no
+    /// followed project on board) is left out rather than shown done.
+    struct Path: Equatable {
+        enum Kind: String { case freeze, qa, classify, go, backMerge, request }
+        enum State { case done, now, ahead }
+
+        struct Step: Equatable, Identifiable {
+            var kind: Kind
+            var state: State
+            var title: String
+            var detail: String?
+            var id: String { kind.rawValue }
+        }
+
+        var steps: [Step]
+        /// Tickets of followed projects on board, and how many QA validated.
+        var tested: Int
+        var total: Int
+        var requestOpen: Bool
+
+        /// The steps still to do before the release request.
+        var left: Int { steps.filter { $0.kind != .request && $0.state != .done }.count }
+        var ready: Bool { left == 0 }
+        var now: Kind? { steps.first { $0.state == .now }?.kind }
+
+        var verdict: String {
+            if left > 0 { return "\(left) \(left == 1 ? "step" : "steps") before the release" }
+            return requestOpen ? "Release request is open" : "Ready for the release request"
+        }
+    }
+
+    static func path(_ board: Board, moment: ReleaseCycle.Moment, requestOpen: Bool, calendar: Calendar = .current) -> Path {
+        typealias Step = Path.Step
+        var steps: [(Path.Kind, done: Bool, title: String, detail: String?)] = []
+
+        let frozen = moment.step >= .frozen
+        steps.append((.freeze, frozen, frozen ? "Frozen" : "Freeze", ReleaseCycle.point(moment.freeze, calendar: calendar)))
+
+        if let tag = board.tag {
+            steps.append((.qa, true, "Tested up to", tag.name))
+        } else {
+            let waits = moment.step < .qa
+            steps.append((.qa, false, waits ? "QA" : "Not tested yet", waits ? "starts \(ReleaseCycle.point(moment.qaStart, calendar: calendar))" : nil))
+        }
+
+        if !board.afterTag.isEmpty {
+            let open = board.lateToClassify.count
+            let words = board.tag?.words ?? "the QA tag"
+            steps.append((.classify, open == 0,
+                          open == 0 ? "Late merges classified" : "Classify \(open) \(open == 1 ? "merge" : "merges") that came after \(words)", nil))
+        }
+
+        let projects = board.groups(.project).filter { $0.standing != .none }
+        let total = projects.map(\.total).reduce(0, +), tested = projects.map(\.tested).reduce(0, +)
+        if !projects.isEmpty {
+            let short = projects.filter { $0.standing != .go }.count
+            let left = total - tested
+            steps.append((.go, short == 0,
+                          short == 0 ? "Every project has its go" : "Get the go from \(short) \(short == 1 ? "project" : "projects")",
+                          short == 0 ? nil : "\(left) \(left == 1 ? "ticket" : "tickets") left to test"))
+        }
+
+        if !board.hotfixesOff.isEmpty {
+            let count = board.hotfixesOff.count
+            steps.append((.backMerge, false, "Merge \(count) \(count == 1 ? "hotfix" : "hotfixes") back to staging", nil))
+        }
+
+        let ready = steps.allSatisfy(\.done)
+        steps.append((.request, requestOpen, requestOpen ? "Release request is open" : "Open the release request",
+                      "production \(ReleaseCycle.point(moment.production, calendar: calendar))"))
+
+        // The first step not done is the one to do now; the request is only "now" once the rest is done.
+        let first = steps.firstIndex { !$0.done }
+        return Path(steps: steps.enumerated().map { index, step in
+            let state: Path.State = step.done ? .done : (index == first && (step.0 != .request || ready)) ? .now : .ahead
+            return Step(kind: step.0, state: state, title: step.title, detail: step.detail)
+        }, tested: tested, total: total, requestOpen: requestOpen)
+    }
+}
+
+// MARK: - The week's key dates
+
+extension ReleaseCycle {
+    /// A date the week turns on: when merging into staging should stop, when testing starts,
+    /// when the go is due, when production is planned.
+    struct Milestone: Equatable, Identifiable {
+        enum Kind: String { case freeze, testing, go, production }
+        var kind: Kind
+        var date: Date
+        var passed: Bool
+        var id: String { kind.rawValue }
+    }
+
+    static func milestones(_ moment: Moment, at now: Date) -> [Milestone] {
+        let dates: [(Milestone.Kind, Date)] = [(.freeze, moment.freeze), (.testing, moment.qaStart), (.go, moment.qaEnd),
+                                               (.production, moment.production)]
+        return dates.map { Milestone(kind: $0.0, date: $0.1, passed: now >= $0.1) }
+    }
+
+    /// How far the week is along its four dates, 0 at the freeze and 1 at production, each
+    /// stretch between two dates worth a third whatever its length (the dates are drawn evenly).
+    static func progress(_ moment: Moment, at now: Date) -> Double {
+        let dates = [moment.freeze, moment.qaStart, moment.qaEnd, moment.production]
+        guard now > dates[0] else { return 0 }
+        for i in 1..<dates.count where now < dates[i] {
+            let span = dates[i].timeIntervalSince(dates[i - 1])
+            let within = span > 0 ? now.timeIntervalSince(dates[i - 1]) / span : 0
+            return (Double(i - 1) + within) / Double(dates.count - 1)
+        }
+        return 1
+    }
+
+    /// "Fri 4 Dec · 12:00", or "Mon 7 Dec" for the start of a day.
+    static func stamp(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        let day = day(date, calendar: calendar)
+        return parts.hour == 0 && parts.minute == 0 ? day : "\(day) · \(format(date, "HH:mm", calendar))"
+    }
+
+    /// Where the release stands, in a few words: the head of the screen.
+    static func standing(_ moment: Moment, tested: Int, total: Int, calendar: Calendar = .current) -> String {
+        switch moment.step {
+        case .open: "Open for merges"
+        case .frozen: "Frozen, testing starts \(point(moment.qaStart, calendar: calendar))"
+        case .qa: total > 0 ? "Testing, \(percent(tested, total)) % done" : "Testing in progress"
+        case .go: total > 0 && tested < total ? "Waiting for the go, \(percent(tested, total)) % tested" : "Waiting for the go"
+        case .production: "Production day"
+        }
+    }
+
+    /// A whole percentage that only says 100 when everything is done.
+    static func percent(_ done: Int, _ total: Int) -> Int {
+        guard total > 0 else { return 0 }
+        return done >= total ? 100 : min(99, Int((Double(done) / Double(total) * 100).rounded()))
+    }
+}

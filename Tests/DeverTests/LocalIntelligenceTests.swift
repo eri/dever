@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import Dever
 
@@ -52,6 +53,24 @@ final class IntelligenceRouteTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? IntelligenceError, .unavailable)
         }
+    }
+}
+
+final class MessageSummaryRouteTests: XCTestCase {
+    func testALongMessageGoesToLocalIntelligenceOnceInstalled() async throws {
+        let input = MessageSummary.Input(author: "Lina", text: String(repeating: "The export drops rows after the 500th. ", count: 12), language: "English")
+        let both = Intelligence(model: NamedModel(name: "Apple's summary of the export.", availability: .available),
+                                local: NamedModel(name: "Gemma's summary of the export.", availability: .available))
+        let local = try await MessageSummary.write(input, with: both)
+        XCTAssertEqual(local.sentences.first?.text, "Gemma's summary of the export.")
+        let appleOnly = Intelligence(model: NamedModel(name: "Apple's summary of the export.", availability: .available),
+                                     local: NamedModel(name: "Gemma's summary of the export.", availability: .unsupported))
+        let apple = try await MessageSummary.write(input, with: appleOnly)
+        XCTAssertEqual(apple.sentences.first?.text, "Apple's summary of the export.")
+        // Apple's model off and nothing downloaded: silence, as before.
+        let none = Intelligence(model: NamedModel(name: "x", availability: .off), local: nil)
+        do { _ = try await MessageSummary.write(input, with: none); XCTFail("expected a throw") }
+        catch { XCTAssertEqual(error as? IntelligenceError, .unavailable) }
     }
 }
 
@@ -195,6 +214,14 @@ final class RealLocalModelTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["DEVER_LOCAL_MODEL"] != nil, "needs DEVER_LOCAL_MODEL")
     }
 
+    /// The manifest Dever downloads by is the one of the files measured.
+    func testThePinnedChecksumsMatchTheRealFiles() throws {
+        let folder = try XCTUnwrap(LocalLanguageModel.developmentLocation)
+        for file in LocalModel.files {
+            XCTAssertEqual(try LocalModelFiles.sha256(folder.appendingPathComponent(file.name)), file.sha256, file.name)
+        }
+    }
+
     func testGuidedAnswersAndUnload() async throws {
         let model = try model()
         let message = "Hi all, quick one before the freeze. The export to CSV on the invoices page drops every row after the 500th since yesterday's release (ticket BIL-482). Finance needs the full November export by Thursday noon for the audit. @Marc can you look at it today and tell me if a hotfix is realistic, or if we should send them the file by hand?"
@@ -217,5 +244,262 @@ final class RealLocalModelTests: XCTestCase {
         await model.unload()
         let unloaded = await model.isLoaded
         XCTAssertFalse(unloaded)
+    }
+}
+
+/// Serves files from memory, as the network would, and can fail after a number of bytes.
+private final class FakeFetcher: ModelFileFetcher, @unchecked Sendable {
+    private let lock = NSLock()
+    var bodies: [String: Data] = [:]
+    /// Breaks the connection once after this many bytes of the named file.
+    var breakAfter: [String: Int] = [:]
+    private var _calls: [(name: String, offset: Int64)] = []
+    var calls: [(name: String, offset: Int64)] { lock.withLock { _calls } }
+
+    struct Broken: Error {}
+
+    func fetch(_ url: URL, into part: URL, from offset: Int64, progress: @escaping @Sendable (Int64) -> Void) async throws {
+        let name = url.lastPathComponent
+        lock.withLock { _calls.append((name, offset)) }
+        let body = bodies[name] ?? Data()
+        if !FileManager.default.fileExists(atPath: part.path) { FileManager.default.createFile(atPath: part.path, contents: nil) }
+        let handle = try FileHandle(forWritingTo: part)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: UInt64(offset))
+        try handle.seekToEnd()
+        var end = body.count
+        let cut = lock.withLock { breakAfter.removeValue(forKey: name) }
+        if let cut { end = min(end, Int(offset) + cut) }
+        try handle.write(contentsOf: body.subdata(in: Int(offset)..<end))
+        progress(Int64(end))
+        if cut != nil { throw Broken() }
+    }
+}
+
+@MainActor
+final class LocalModelStoreTests: XCTestCase {
+    private var root: URL!
+    private var defaults: UserDefaults!
+    private var suite: String!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("local-model-\(UUID().uuidString)", isDirectory: true)
+        suite = "local-model-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)!
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: root)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    private func sha(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    private func manifest(_ bodies: [String: Data], sizes: [String: Int64] = [:]) -> LocalModelFiles {
+        let files = bodies.keys.sorted().map { name in
+            LocalModel.File(name: name, size: sizes[name] ?? Int64(bodies[name]!.count), sha256: sha(bodies[name]!))
+        }
+        return LocalModelFiles(root: root, files: files, revision: "rev1")
+    }
+
+    private final class Events: @unchecked Sendable {
+        var changed = 0
+        var unloaded = 0
+    }
+
+    private func store(_ files: LocalModelFiles, _ fetcher: FakeFetcher, offered: Bool = true, events: Events = Events()) -> LocalModelStore {
+        let store = LocalModelStore(files: files, fetcher: fetcher, defaults: defaults, offered: offered,
+                                    changed: { events.changed += 1 }, unload: { events.unloaded += 1 })
+        store.retryDelays = [.zero, .zero]
+        return store
+    }
+
+    private let bodies: [String: Data] = [
+        "config.json": Data("{\"model_type\":\"gemma4\"}".utf8),
+        "model.safetensors": Data((0..<10_000).map { UInt8($0 % 251) }),
+    ]
+
+    func testDownloadsChecksAndInstalls() async throws {
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        let events = Events()
+        let files = manifest(bodies)
+        let store = store(files, fetcher, events: events)
+        XCTAssertEqual(store.state, .absent)
+        store.download()
+        await store.settle()
+        XCTAssertEqual(store.state, .installed)
+        XCTAssertTrue(files.isInstalled)
+        XCTAssertEqual(LocalModel.installedLocation(root: root), nil, "the real manifest is not this one")
+        XCTAssertEqual(try Data(contentsOf: files.path(files.files[1])), bodies["model.safetensors"])
+        XCTAssertTrue(defaults.bool(forKey: LocalModelStore.wantedKey))
+        XCTAssertEqual(events.changed, 1)
+        // Installed: a new store sees it at once and asks for nothing.
+        let again = self.store(files, FakeFetcher())
+        XCTAssertEqual(again.state, .installed)
+    }
+
+    func testABrokenConnectionIsResumedFromTheBytesReceived() async throws {
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        fetcher.breakAfter = ["model.safetensors": 4_000]
+        let store = store(manifest(bodies), fetcher)
+        store.download()
+        await store.settle()
+        XCTAssertEqual(store.state, .installed)
+        let weights = fetcher.calls.filter { $0.name == "model.safetensors" }.map(\.offset)
+        XCTAssertEqual(weights, [0, 4_000])
+    }
+
+    func testAfterTheRetriesItStopsAndKeepsWhatCame() async throws {
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        fetcher.breakAfter = ["model.safetensors": 3_000]
+        let files = manifest(bodies)
+        let store = store(files, fetcher)
+        store.retryDelays = []
+        store.download()
+        await store.settle()
+        XCTAssertEqual(store.state, .interrupted(received: files.files[0].size + 3_000, total: files.total))
+        // A relaunch: still wanted, shown as paused, resumed by itself.
+        let relaunched = self.store(files, fetcher)
+        XCTAssertEqual(relaunched.state, .interrupted(received: files.files[0].size + 3_000, total: files.total))
+        relaunched.resumeIfWanted()
+        await relaunched.settle()
+        XCTAssertEqual(relaunched.state, .installed)
+        XCTAssertEqual(fetcher.calls.last?.offset, 3_000)
+    }
+
+    func testAFileThatDoesNotMatchItsChecksumIsDeleted() async throws {
+        let fetcher = FakeFetcher()
+        var tampered = bodies
+        tampered["model.safetensors"]![10] ^= 0xFF
+        fetcher.bodies = tampered
+        let files = manifest(bodies)
+        let store = store(files, fetcher)
+        store.download()
+        await store.settle()
+        XCTAssertEqual(store.state, .damaged)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files.part(files.files[1]).path))
+        XCTAssertFalse(files.isInstalled)
+        // Try again with the right bytes.
+        fetcher.bodies = bodies
+        store.download()
+        await store.settle()
+        XCTAssertEqual(store.state, .installed)
+    }
+
+    func testNoRoomIsSaidBeforeAnythingIsFetched() async throws {
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        let files = manifest(bodies, sizes: ["model.safetensors": 1 << 50])
+        let store = store(files, fetcher)
+        store.download()
+        await store.settle()
+        guard case .noRoom(let needed) = store.state else { return XCTFail("\(store.state)") }
+        XCTAssertGreaterThan(needed, 0)
+        XCTAssertTrue(fetcher.calls.isEmpty)
+    }
+
+    func testRemoveLetsTheMemoryGoThenTheFiles() async throws {
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        let events = Events()
+        let files = manifest(bodies)
+        let store = store(files, fetcher, events: events)
+        store.download()
+        await store.settle()
+        await store.remove()
+        XCTAssertEqual(store.state, .absent)
+        XCTAssertEqual(events.unloaded, 1)
+        XCTAssertEqual(events.changed, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+        XCTAssertFalse(defaults.bool(forKey: LocalModelStore.wantedKey))
+    }
+
+    func testCancelForgetsTheDownload() async throws {
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        fetcher.breakAfter = ["model.safetensors": 10]
+        let files = manifest(bodies)
+        let store = store(files, fetcher)
+        store.retryDelays = []
+        store.download()
+        await store.settle()
+        store.cancel()
+        XCTAssertEqual(store.state, .absent)
+        XCTAssertEqual(files.received, 0)
+        XCTAssertFalse(defaults.bool(forKey: LocalModelStore.wantedKey))
+    }
+
+    func testAnEarlierRevisionGoesWhenTheNewOneIsFetched() async throws {
+        let old = root.appendingPathComponent("rev0", isDirectory: true)
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: old.appendingPathComponent("model.safetensors"))
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        let store = store(manifest(bodies), fetcher)
+        store.download()
+        await store.settle()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        let excluded = try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+        XCTAssertEqual(excluded, true)
+    }
+
+    func testNotOfferedNeverDownloads() async throws {
+        let fetcher = FakeFetcher()
+        let store = store(manifest(bodies), fetcher, offered: false)
+        XCTAssertEqual(store.state, .notOffered)
+        store.download()
+        await store.settle()
+        XCTAssertTrue(fetcher.calls.isEmpty)
+    }
+
+    func testThePinnedManifestIsWhole() {
+        XCTAssertEqual(LocalModel.revision.count, 40)
+        XCTAssertTrue(LocalModel.files.allSatisfy { $0.sha256.count == 64 && $0.size > 0 })
+        XCTAssertEqual(LocalModel.files.last?.name, "model.safetensors")
+        for needed in ["config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja"] {
+            XCTAssertTrue(LocalModel.files.contains { $0.name == needed }, needed)
+        }
+        XCTAssertEqual(LocalModel.size, 5_179_239_349)
+    }
+}
+
+@MainActor
+final class LocalIntelligenceStatusTests: XCTestCase {
+    func testLocalAloneOffersTheFeaturesItRuns() {
+        let status = IntelligenceStatus(read: { .unsupported }, readLocal: { .available })
+        XCTAssertTrue(status.anyModel)
+        XCTAssertTrue(status.offers(.messageSummary))
+        XCTAssertTrue(status.offers(.explainFailure))
+        let none = IntelligenceStatus(read: { .off }, readLocal: { .unsupported })
+        XCTAssertFalse(none.anyModel)
+        XCTAssertFalse(none.offers(.messageSummary))
+    }
+
+    func testTheWordsBeforeTheDownloadSayWhatItCosts() {
+        let words = LocalModelOutlook.describe(.absent)
+        XCTAssertTrue(words.title.contains(LocalModel.name))
+        XCTAssertTrue(words.title.contains("GB"))
+        for fact in ["Hugging Face", "memory", "power", "Remove"] { XCTAssertTrue(words.detail.contains(fact), fact) }
+        XCTAssertTrue(LocalModelOutlook.describe(.downloading(received: 1, total: 2)).title.hasPrefix("Downloading"))
+    }
+}
+
+/// The real fetcher against Hugging Face, on the smallest pinned file, in two byte ranges.
+final class ModelFetcherNetworkTests: XCTestCase {
+    func testFetchesAndResumesARange() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DEVER_TEST_NETWORK"] == "1", "needs the network")
+        let file = try XCTUnwrap(LocalModel.files.first { $0.name == "config.json" })
+        let part = FileManager.default.temporaryDirectory.appendingPathComponent("config-\(UUID().uuidString).part")
+        defer { try? FileManager.default.removeItem(at: part) }
+        let fetcher = URLSessionModelFetcher()
+        // The first 1,000 bytes, as if the connection had dropped there.
+        try await fetcher.fetch(LocalModel.url(file), into: part, from: 0) { _ in }
+        let whole = try Data(contentsOf: part)
+        try whole.prefix(1_000).write(to: part)
+        try await fetcher.fetch(LocalModel.url(file), into: part, from: 1_000) { _ in }
+        XCTAssertEqual(try LocalModelFiles.sha256(part), file.sha256)
     }
 }

@@ -6,11 +6,51 @@ final class OnboardingIntelligenceTests: XCTestCase {
 
     func testTheStageIsOfferedWhereTheModelRunsNowOrAfterAFix() {
         let features: [IntelligenceFeature] = [.messageSummary]
-        XCTAssertTrue(Stage.offersIntelligence(.available, features: features))
-        XCTAssertTrue(Stage.offersIntelligence(.notReady, features: features))
-        XCTAssertTrue(Stage.offersIntelligence(.off, features: features))
-        XCTAssertFalse(Stage.offersIntelligence(.unsupported, features: features))
-        XCTAssertFalse(Stage.offersIntelligence(.available, features: []))
+        XCTAssertTrue(Stage.offersIntelligence(.available, features: features, localOffered: false))
+        XCTAssertTrue(Stage.offersIntelligence(.notReady, features: features, localOffered: false))
+        XCTAssertTrue(Stage.offersIntelligence(.off, features: features, localOffered: false))
+        XCTAssertFalse(Stage.offersIntelligence(.unsupported, features: features, localOffered: false))
+        XCTAssertFalse(Stage.offersIntelligence(.available, features: [], localOffered: false))
+        // A Mac without Apple's model that is offered Local Intelligence has the stage.
+        XCTAssertTrue(Stage.offersIntelligence(.unsupported, features: features, localOffered: true))
+    }
+
+    func testTheAnswersFollowWhatTheMacCanRun() {
+        typealias I = OnboardingIntelligence
+        XCTAssertEqual(I.answers(.available, localOffered: false), [.apple, .none])
+        XCTAssertEqual(I.answers(.off, localOffered: false), [])
+        XCTAssertEqual(I.answers(.available, localOffered: true), [.local, .apple, .none])
+        XCTAssertEqual(I.answers(.unsupported, localOffered: true), [.local, .none])
+        XCTAssertEqual(I.answers(.notReady, localOffered: true), [.local, .none])
+        XCTAssertEqual(I.current(on: true, local: true, apple: true), .local)
+        XCTAssertEqual(I.current(on: true, local: false, apple: true), .apple)
+        XCTAssertEqual(I.current(on: true, local: false, apple: false), .none, "no Apple row to hold the choice")
+        XCTAssertEqual(I.current(on: false, local: false, apple: true), .none)
+    }
+
+    func testTheTwoModelsReadSideBySide() {
+        typealias I = OnboardingIntelligence
+        let local = I.option(.local, localOffered: true, recommended: true)
+        let apple = I.option(.apple, localOffered: true, recommended: false)
+        XCTAssertEqual(local.tag, "Recommended")
+        XCTAssertNil(apple.tag)
+        // The same uses on both rows; only the long issues differ.
+        XCTAssertEqual(local.uses.map(\.name), apple.uses.map(\.name))
+        XCTAssertTrue(local.uses.allSatisfy(\.included))
+        XCTAssertEqual(apple.uses.filter { !$0.included }.map(\.name), ["Long issues"])
+        // What each costs, on its own row.
+        XCTAssertTrue(local.cost?.text.contains("GB") == true)
+        XCTAssertTrue(apple.cost?.text.contains("nothing to download") == true)
+        XCTAssertTrue(apple.spoken.contains("not Long issues"))
+        // Without the download offered, the Apple row is a plain switch.
+        XCTAssertTrue(I.option(.apple, localOffered: false, recommended: true).uses.isEmpty)
+        XCTAssertNil(I.option(.none, localOffered: true, recommended: false).tag)
+    }
+
+    func testTheSharedFactsLeaveTheCostToTheRows() {
+        let said = OnboardingIntelligence.terms(.available, localOffered: true).map(\.text)
+        XCTAssertFalse(said.contains("Nothing to install"))
+        XCTAssertFalse(said.contains { $0.contains("GB") })
     }
 
     func testAnUnsupportedMacHasNeitherTheStageNorItsMark() {

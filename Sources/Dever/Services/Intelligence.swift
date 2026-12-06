@@ -39,6 +39,23 @@ protocol LanguageModel: Sendable {
     /// A failed step read from the end of its log: whether the log states the error, the line
     /// that does, and one sentence.
     func explainFailure(instructions: String, prompt: String) async throws -> FailureAnswer
+    /// A long issue in two sentences: where it stands, what is left to settle.
+    func summariseIssue(instructions: String, prompt: String) async throws -> IssueSummaryAnswer
+}
+
+extension LanguageModel {
+    /// Out of the system model's reach (local-model-benchmark.md, section 4): only Local
+    /// Intelligence answers it.
+    func summariseIssue(instructions: String, prompt: String) async throws -> IssueSummaryAnswer {
+        throw IntelligenceError.unavailable
+    }
+}
+
+/// What the model says of one issue.
+struct IssueSummaryAnswer: Equatable, Sendable {
+    var standing: String
+    /// Empty when nothing is left to settle.
+    var toSettle: String
 }
 
 /// What the model says of one message.
@@ -164,7 +181,7 @@ struct SystemLanguageModelClient: LanguageModel {
 /// what is on screen before what is not, and each feature on the model that does it best.
 actor Intelligence {
     static let shared = Intelligence(model: SystemLanguageModelClient(),
-                                     local: LocalLanguageModel(location: { LocalLanguageModel.developmentLocation }))
+                                     local: LocalLanguageModel(location: { LocalLanguageModel.developmentLocation ?? LocalModel.installedLocation() }))
 
     enum Priority: Int, Sendable { case background, onScreen }
 
@@ -191,6 +208,11 @@ actor Intelligence {
         if local == .available, feature != .detectedMentions { return .local }
         if feature == .issueSummary { return nil }
         return system == .available ? .system : nil
+    }
+
+    /// Lets Local Intelligence's memory go at once: the model is being removed.
+    func unloadLocal() async {
+        await (local as? LocalLanguageModel)?.unload()
     }
 
     nonisolated func route(_ feature: IntelligenceFeature) -> Route? {

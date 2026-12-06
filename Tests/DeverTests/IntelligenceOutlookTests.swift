@@ -13,33 +13,31 @@ final class IntelligenceOutlookTests: XCTestCase {
         XCTAssertEqual(IntelligenceFeature.betaMark(among: [IntelligenceFeature]()), .none)
     }
 
-    func testTheAnnouncementIsMadeOnlyWhereTheRecommendationReaches() {
+    func testLocalIntelligenceIsOfferedOnlyWhereTheRecommendationReaches() {
         let gb: UInt64 = 1_073_741_824
-        XCTAssertTrue(LocalModelOutlook.announced(memory: 16 * gb, appleSilicon: true))
-        XCTAssertTrue(LocalModelOutlook.announced(memory: 32 * gb, appleSilicon: true))
-        XCTAssertFalse(LocalModelOutlook.announced(memory: 8 * gb, appleSilicon: true))
-        XCTAssertFalse(LocalModelOutlook.announced(memory: 64 * gb, appleSilicon: false))
+        XCTAssertTrue(LocalModelOutlook.offered(memory: 16 * gb, appleSilicon: true))
+        XCTAssertTrue(LocalModelOutlook.offered(memory: 32 * gb, appleSilicon: true))
+        XCTAssertFalse(LocalModelOutlook.offered(memory: 8 * gb, appleSilicon: true))
+        XCTAssertFalse(LocalModelOutlook.offered(memory: 64 * gb, appleSilicon: false))
     }
 
-    func testSettingsPageExistsForAFeatureOrForTheAnnouncement() {
-        // A Mac that runs Apple's model, or could: the page, with or without the announcement.
+    func testSettingsPageExistsForAFeatureOnAModelThatCanRunIt() {
+        // A Mac that runs Apple's model, or could: the page.
         for state in [IntelligenceAvailability.available, .off, .notReady] {
-            XCTAssertTrue(LocalModelOutlook.settingsPage(availability: state, anyFeature: true, announced: false))
+            XCTAssertTrue(LocalModelOutlook.settingsPage(availability: state, anyFeature: true, offered: false))
         }
-        // A Mac that never will: the page only for the announcement.
-        XCTAssertTrue(LocalModelOutlook.settingsPage(availability: .unsupported, anyFeature: true, announced: true))
-        XCTAssertFalse(LocalModelOutlook.settingsPage(availability: .unsupported, anyFeature: true, announced: false))
-        // No feature built and nothing announced: no page.
-        XCTAssertFalse(LocalModelOutlook.settingsPage(availability: .available, anyFeature: false, announced: false))
+        // A Mac that never will: the page only where Local Intelligence is offered.
+        XCTAssertTrue(LocalModelOutlook.settingsPage(availability: .unsupported, anyFeature: true, offered: true))
+        XCTAssertFalse(LocalModelOutlook.settingsPage(availability: .unsupported, anyFeature: true, offered: false))
+        // No feature built: no page.
+        XCTAssertFalse(LocalModelOutlook.settingsPage(availability: .available, anyFeature: false, offered: true))
     }
 
-    func testTheAnnouncementNamesNoModelSizeOrDate() {
-        let words = ([LocalModelOutlook.title, LocalModelOutlook.reason(today: true), LocalModelOutlook.reason(today: false)]
+    func testTheLeadNeverSaysLarger() {
+        let words = ([LocalModelOutlook.title, LocalModelOutlook.lead(today: true), LocalModelOutlook.lead(today: false)]
             + LocalModelOutlook.terms + LocalModelOutlook.Promise.allCases.map(\.rawValue)).joined(separator: " ").lowercased()
-        for banned in ["gb", "gemma", "qwen", "mlx", "larger", "bigger", "202", "billion"] {
-            XCTAssertFalse(words.contains(banned), "the announcement says \(banned)")
-        }
-        // A Mac without Apple's model is not told Dever shortens messages there today.
-        XCTAssertFalse(LocalModelOutlook.reason(today: false).contains("Today"))
+        for banned in ["larger", "bigger", "billion"] { XCTAssertFalse(words.contains(banned), banned) }
+        // A Mac without Apple's model is not told something is taken over from it.
+        XCTAssertFalse(LocalModelOutlook.lead(today: false).contains("Apple"))
     }
 }
