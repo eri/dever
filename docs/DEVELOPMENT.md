@@ -82,7 +82,7 @@ is printed to stderr with its status, size and duration, and the running total.
 
 `CANARY=1 ./scripts/build-app.sh` builds `build/Dever Canary.app`: the app with made-up data, to see every
 state without a project in progress (a project with agents waiting, finished and at work, a proposal to
-review, the agents' board, plan usage). It is a separate app: its own bundle identifier, settings, Keychain
+review, the agents' board, plan usage, the Releases screen in the middle of a week). It is a separate app: its own bundle identifier, settings, Keychain
 entry and folder (`~/Library/Application Support/Dever Canary`), and a yellow mark. It sends nothing to Slack,
 Linear or GitHub and listens to no agent. See `Sources/Dever/Support/Canary.swift`.
 
@@ -102,6 +102,10 @@ Add `DEVER_SNAPSHOT_ONBOARDING=1` to capture the onboarding stages too (`DEVER_S
 `-agentPreferred claudeCode` (or `codex`, `ask`, `""` for never asked) gives that run a preferred agent without saving it, `DEVER_SNAPSHOT_AGENT_USAGE=1` shows a made-up plan usage instead of asking Codex, and `DEVER_SNAPSHOT_AGENT_SESSION=working|waiting|finished|stale`
 puts a made-up agent session on the `agent` scene's issue (`finished` adds the agent's proposal) and captures the agents' board as `agents-{dark,light}.png` (a capture run starts no listener and asks no tool).
 The board only lists sessions on an issue of a followed project, so its states are captured with Dever Canary: `DEVER_SNAPSHOT_DIR=… "build/Dever Canary.app/Contents/MacOS/Dever"` shows an agent waiting, one to review and one at work; add `DEVER_SNAPSHOT_AGENT_SESSION=quiet` for the board with no session, which lists the issues ready to start.
+The Releases screen runs on made-up data in Dever Canary (a Monday of QA) and is captured there as `releases-{dark,light}.png`; in a capture run of
+either app `DEVER_SNAPSHOT_RELEASES=qa|open|go|loading` picks the moment of the week (`open`: a Thursday with little on staging and no QA tag,
+`go`: Tuesday evening with the release pull request open, `loading`: nothing read yet); `DEVER_SNAPSHOT_RELEASES_SHOW=tickets|ask|search` unfolds
+the first group's tickets, opens the message drafted to ask for a go, or searches what shipped. See `Sources/Dever/Support/ReleaseDemo.swift`.
 `DEVER_SNAPSHOT_WORKTREES=1` puts one made-up worktree, merged and clean, on the first project: the line that proposes to remove it sits under its Delivery panel (`DEVER_SNAPSHOT_SCROLL_END=1` to see it).
 `DEVER_SNAPSHOT_ISSUE=1` opens the first project's first issue and saves `issue-{dark,light}.png` plus a `-end` capture
 scrolled to the comments; add `DEVER_SNAPSHOT_CHOICE=Status` (or `Priority`, `Assignee`) to open that chip's list, and

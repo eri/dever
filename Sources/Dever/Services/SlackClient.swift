@@ -389,6 +389,12 @@ struct SlackClient {
         _ = try await call("chat.postMessage", params)
     }
 
+    /// Posts `text` in the channel itself, as the signed-in user: a message the user wrote or
+    /// reviewed (the release's ask for a go).
+    func post(_ channelID: String, text: String) async throws {
+        _ = try await call("chat.postMessage", ["channel": channelID, "text": text])
+    }
+
     /// Adds or removes the signed-in user's reaction `name` ("+1", "heart") on a message.
     func react(_ channelID: String, ts: String, name: String, on: Bool) async throws {
         do {

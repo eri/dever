@@ -14,6 +14,24 @@ import Foundation
 /// - Loading: a skeleton line until the first answer; a refresh keeps the line as it is.
 /// - Failure: the last line stays, with how old it is.
 /// - Exits: each part opens its pull request on GitHub; coming back reads the line again.
+///
+/// The Releases screen reads the same store (`feed`, `refreshFeed`): what is on staging, the QA
+/// tag, the last production releases.
+/// - Reads: the line above (for the branches), then the heads (one GraphQL query under a
+///   kilobyte: both branches' head commits, how far production is ahead of staging, the QA tags,
+///   the open release pull request). Only when a head moved, or every ten minutes: one query of
+///   about 40 kB (the 100 pull requests merged into staging that changed last, 30 merged into
+///   production, 50 published versions), laid over what is held by number. The first read walks
+///   back up to four more pages, to know what the listed releases carried. Tickets and projects
+///   are `IssueStore`'s issues: nothing is asked of Linear here.
+/// - Writes: `classify` puts a label on a pull request merged after the QA tag. Shown at once,
+///   replaced by GitHub's answer, put back on refusal. Invalidates: nothing another screen shows.
+/// - Budget: 2 minutes while the screen is in front; never behind another screen.
+/// - Loading: skeletons until the first answer; later reads change rows in place.
+/// - Failure: what is held stays, with the time of the last read that went through.
+/// - Exits: the release pull request, a back-merge, a pull request opened on GitHub mark the
+///   feed dirty: it is read in full when Dever is in front again.
+/// - Cost: one request under a kilobyte per poll, 30 an hour; a full read when something moved.
 @MainActor
 final class ReleaseStore: ObservableObject {
     static let shared = ReleaseStore()
@@ -76,6 +94,23 @@ final class ReleaseStore: ObservableObject {
     private var loading = false
     static let budget: TimeInterval = 120
 
+    /// What the Releases screen shows of the repository; nil until its first read.
+    @Published private(set) var feed: ReleaseBoard.Feed?
+    /// The last read of the feed that went through (the heads at least).
+    @Published private(set) var feedLoadedAt: Date?
+    @Published private(set) var feedFailed = false
+    /// Why there is nothing to read, when that is the case.
+    @Published private(set) var feedMissing: Missing?
+    /// The pull requests whose label is being written.
+    @Published private(set) var classifying: Set<Int> = []
+    private var feedLoading = false
+    /// The last read of the lists themselves, not only of the heads.
+    private var feedReadAt: Date?
+    /// The lists are read again this often even when no head moved (a label changed on GitHub).
+    static let listBudget: TimeInterval = 600
+
+    enum Missing: Equatable { case github, repository, staging }
+
     private init() {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in
@@ -83,6 +118,7 @@ final class ReleaseStore: ObservableObject {
                 guard store.dirty, let app = store.app else { return }
                 store.dirty = false
                 await store.refresh(app, force: true)
+                if store.feed != nil { await store.refreshFeed(app, force: true) }
             }
         }
     }
@@ -116,6 +152,95 @@ final class ReleaseStore: ObservableObject {
             if state?.repository != repository { state = nil }
             failed = true
         }
+    }
+
+    // MARK: Feed
+
+    /// Reads what the Releases screen shows, within its budget: the heads, then the lists only
+    /// when a head moved, the lists are old, or `force` (something was opened on GitHub).
+    func refreshFeed(_ app: AppState, force: Bool = false) async {
+        self.app = app
+        if ReleaseDemo.isOn {
+            guard let demo = ReleaseDemo.feed else { return }
+            if feed == nil { feed = demo }
+            if feedLoadedAt == nil { feedLoadedAt = Date().addingTimeInterval(-60) }
+            return
+        }
+        guard app.github != nil else { feed = nil; feedMissing = .github; return }
+        guard let repository = Self.repository(app) else { feed = nil; feedMissing = .repository; return }
+        if !force, feed?.repository == repository, !feedFailed, let feedLoadedAt,
+           Date().timeIntervalSince(feedLoadedAt) < Self.budget { return }
+        guard !feedLoading else { return }
+        feedLoading = true
+        defer { feedLoading = false }
+        // The branches come from the release line, read within its own budget.
+        await refresh(app)
+        guard let line = state, line.repository == repository else { feedFailed = true; return }
+        guard let staging = line.stagingBranch else { feed = nil; feedMissing = .staging; return }
+        feedMissing = nil
+        do {
+            let client = try app.githubClient()
+            let heads = try await client.releaseHeads(repository, staging: staging, production: line.productionBranch,
+                                                      tagPrefix: ReleaseBoard.qaTagPrefix)
+            var next = feed?.repository == repository ? feed : nil
+            let listsAreFresh = feedReadAt.map { Date().timeIntervalSince($0) < Self.listBudget } ?? false
+            if force || next == nil || next?.heads != heads || !listsAreFresh {
+                let first = next == nil
+                var held = next ?? ReleaseBoard.Feed(repository: repository, stagingBranch: staging, productionBranch: line.productionBranch)
+                var page = try await client.releasePage(repository, staging: staging, production: line.productionBranch)
+                held.merge(staged: page.staged, shipped: page.shipped, versions: page.versions)
+                // Once: as far back as the listed releases need to know what they carried.
+                var pages = 0
+                while first, pages < 4, let cursor = page.next, let bound = held.historyBound,
+                      (page.staged.map(\.mergedAt).min() ?? .distantPast) > bound {
+                    page = try await client.releaseHistory(repository, staging: staging, after: cursor)
+                    held.merge(staged: page.staged)
+                    pages += 1
+                }
+                next = held
+                feedReadAt = Date()
+            }
+            next?.heads = heads
+            // A label being written is not overwritten by a read that left before it.
+            if let old = feed, !classifying.isEmpty, var merged = next {
+                for number in classifying {
+                    if let i = merged.staged.firstIndex(where: { $0.number == number }),
+                       let was = old.staged.first(where: { $0.number == number }) { merged.staged[i].labels = was.labels }
+                }
+                next = merged
+            }
+            feed = next
+            feedLoadedAt = Date()
+            feedFailed = false
+        } catch {
+            feedFailed = true
+        }
+    }
+
+    /// Classifies a pull request merged after the QA tag. The label shows at once, GitHub's
+    /// answer replaces it, a refusal puts the old labels back and is thrown to be said.
+    func classify(_ number: Int, as kind: ReleaseBoard.Kind, app: AppState) async throws {
+        guard let held = feed, let index = held.staged.firstIndex(where: { $0.number == number }) else { return }
+        let previous = held.staged[index].labels
+        guard ReleaseBoard.Kind.of(previous) != kind else { return }
+        setLabels(kind.applied(to: previous), on: number)
+        // Canary and capture runs change the screen only.
+        guard !ReleaseDemo.isOn else { return }
+        classifying.insert(number)
+        defer { classifying.remove(number) }
+        do {
+            let answer = try await app.githubClient().setReleaseKind(held.repository, number: number, kind: kind)
+            setLabels(answer, on: number)
+        } catch {
+            setLabels(previous, on: number)
+            throw error
+        }
+    }
+
+    private func setLabels(_ labels: [String], on number: Int) {
+        guard var held = feed, let index = held.staged.firstIndex(where: { $0.number == number }) else { return }
+        held.staged[index].labels = labels
+        feed = held
     }
 
     // MARK: Loading

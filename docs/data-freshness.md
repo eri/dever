@@ -33,6 +33,7 @@ they closed are marked there). File references are under `Sources/Dever/`.
 | Slack channel messages, read cursor, thread replies | `ProjectDetailView.loadSlack`, `ThreadPane.load` | **view `@State`** | one visit of the page | page appearing, after a reply or a reaction |
 | Slack members, custom emoji, linked channel names | `SlackDirectory` | actor + disk copy | 15 min · 1 h · session | on demand |
 | Release line: last merge into staging and production, staging checks, open release pull request | `ReleaseStore.refresh` (one or two GraphQL queries, about 2 kB) | `ReleaseStore.state` | 2 min | Overview cycle, Refresh, back to Dever after opening one of its parts on GitHub |
+| Releases screen: pull requests merged into staging and production, the QA tag, published versions | `ReleaseStore.refreshFeed` (heads under 1 kB each poll; the lists, about 40 kB, only when a head moved) | `ReleaseStore.feed` | 2 min while the screen is in front | the screen's own minute, back to Dever after opening the release pull request, a back-merge or a pull request on GitHub |
 | Preview environment of a pull request | `PreviewStore.load` | `PreviewStore.states` | 60 s, shared by Overview and project page | Overview cycle, panel appearing, every 30 s after a command |
 | Images, Slack files | `ImageCache`, `SlackMediaCache` | disk | size and age purge | on demand |
 | Projects, settings, credentials | `AppState` | JSON file, UserDefaults, Keychain | permanent | local only |
@@ -262,6 +263,7 @@ Refresh every. "Volatile" is the cadence while something is in flight.
 | Failed checks of a pull request's head commit (the failed job, its step) | on opening the failed state's card, once per run | | the click; dropped when the pull request's checks stop failing | GraphQL, about 1 kB |
 | End of a failed job's log, and the sentence generated from it on the Mac | on opening the failed state's card, once per run | | the click; dropped with the entry above; memory only (`FailureStore`) | the last 64 kB at most, never the whole log |
 | Preview environment | 60 s | 15 s while deploying, updating or deleting (30 s after a command posted from Dever) | command posted, activation | ETag. Conflict and "behind the pull request" come from the same reads (the pull request's `mergeable` fields and head, the update runs' commits): no request more per poll, plus one git commit object (under 1 kB) once per new head, only when no run settles it |
+| What is on staging for the next release (pull requests merged since the last one, the QA tag and what merged after it, a hotfix not merged back), the last production releases and their versions | 2 min, only while the Releases screen is in front | | the release pull request, a back-merge or a pull request opened on GitHub (read in full on return); a label written here (local, at once); every 10 min in full, for labels changed on GitHub | one GraphQL query under 1 kB (both branches' heads, how far production is ahead, the QA tags, the open release pull request): 30 an hour. The lists (about 40 kB, one query) only when a head moved. Tickets, projects and test states are `IssueStore`'s issues: no request to Linear. The cycle's step is the calendar: no request |
 | Slack channel: new messages | 20 s | | reply sent, activation | `oldest` cursor |
 | Slack channel: edits, reactions, reply counts of what is shown | 60 s | | reaction or reply made here (local, at once) | latest page |
 | Summary and kind of a long Slack message (generated on the Mac from the message already in `SlackStore`) | follows the message: rewritten when it is edited | | the message entering the rail or being listed as a long mention on the Overview (one entry for both), an edit, the model becoming ready, its switch | no request: derived, in memory (`IntelligenceStore`) and kept on disk between launches while the message is unread (`SummaryCache`): dropped when the message is read, after the "Quiet" days of Settings (14), or with its switch |
@@ -364,6 +366,18 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 | "Answer in …" on a waiting agent | Nothing Dever displays from a service | Not offered | Nothing to mark dirty; the agent's next hook moves the row |
 | Open a line of finished work (a check on the agent's mark) | That session's place on the board | Not offered | The line moves to "Recent" at once (memory only); the issue page still shows the agent's account |
 | "Start with …" on a quiet board | The issue's state in Linear | Not offered | Optimistic: the issue moves to the team's first started state, as a start from Delivery; put back if Linear refuses, said under the list. Invalidates the Delivery panel and the Overview through `IssueStore` |
+
+### Releases
+
+| Exit or action | May have changed | Today | Target |
+| --- | --- | --- | --- |
+| Stay on the screen | Merges into staging, the QA tag, the release pull request, by others | Not offered | The heads every minute within the 2 min budget; rows change in place. The step of the cycle follows the clock without a request |
+| "Open release request" / "Create release request", "Open back-merge", a pull request or a shipped release opened on GitHub | The release pull request, a merge, a back-merge | Not offered | `ReleaseStore.opened`: the feed and the Overview's release line are read in full when Dever is in front again |
+| Fix / Hotfix / To check on a merge after the QA tag | One pull request's labels | Not offered | Optimistic in `ReleaseStore.classify`, replaced by GitHub's answer, put back on refusal and said under the list. Nothing another screen shows |
+| "Draft the ask in Slack", then "Send" | The project's channel | Not offered | Nothing is posted before "Send" on the message the user read; then one `chat.postMessage`, and the channel's next poll shows it on the project page |
+| Open a ticket of a group and come back | That issue | Not offered | The issue page's own rules; the screen is derived from `IssueStore`, so a move made there shows here |
+| Change the grouping, search what shipped | Nothing remote | Not offered | Derived from what is held; the grouping is kept (`releases.grouping`) |
+| A failed read | | Not offered | What is held stays; the head says "Read 12 min ago, couldn't refresh" with "Check now". With nothing held yet: the reason and "Try again" |
 
 ### Settings › Agents: worktrees
 | A project page: "Remove worktree" under Delivery | A local folder; nothing remote | Not offered | Proposed once the branch's pull request is merged (`GitHubStore`, as last read) and the worktree is clean and free; removed with git, the list read again, a refusal said under the line. "Not now" hides it until the app quits |

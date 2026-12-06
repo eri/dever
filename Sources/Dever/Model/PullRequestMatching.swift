@@ -72,13 +72,13 @@ struct ProjectPullRequests {
         return out.sorted { $0.number > $1.number }
     }
 
-    private static func normalized(_ url: String) -> String {
+    static func normalized(_ url: String) -> String {
         url.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
     private static let identifierPattern = try! NSRegularExpression(pattern: "[a-z][a-z0-9]*-[0-9]+", options: [.caseInsensitive])
 
-    private static func identifierTokens(in text: String) -> [String] {
+    static func identifierTokens(in text: String) -> [String] {
         let range = NSRange(text.startIndex..., in: text)
         return identifierPattern.matches(in: text, range: range).compactMap {
             Range($0.range, in: text).map { text[$0].lowercased() }

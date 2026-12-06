@@ -4,6 +4,8 @@ enum SidebarItem: Hashable {
     case overview
     /// The coding agents' sessions on this Mac, across projects.
     case agents
+    /// Where the weekly release stands: the cycle, what is on staging, what shipped.
+    case releases
     case settings
     case project(UUID)
 }
@@ -115,6 +117,8 @@ struct ContentView: View {
                     SettingsView()
                 case .agents:
                     AgentBoardView()
+                case .releases:
+                    ReleasesView()
                 case .overview:
                     OverviewView(open: { selection = .project($0.id) },
                                  newProject: { showNew = true },
@@ -272,6 +276,10 @@ struct ContentView: View {
                                 .accessibilityHidden(true)
                         }
                     }
+            }
+            // The release, once a project follows a repository on GitHub.
+            if ReleaseDemo.isOn || selection == .releases || (app.github != nil && ReleaseStore.repository(app) != nil) {
+                railButton(symbol: "shippingbox", label: "Releases", item: .releases)
             }
             Rectangle().fill(Theme.border).frame(width: 28, height: 1).padding(.vertical, 8)
             ScrollView(showsIndicators: false) {
