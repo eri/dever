@@ -115,16 +115,16 @@ enum ProjectCompletion {
                       preview: PreviewStatus?, githubConnected: Bool, worktrees: Int = 0) -> [Step] {
         var out: [Step] = []
         if project.linear != nil, linearConnected, linearStatus?.isCompleted != true {
-            out.append(.init(kind: .linear, title: "Move the Linear project to Completed",
-                             detail: linearStatus.map { "Now \($0.name)" } ?? "In Linear"))
+            out.append(.init(kind: .linear, title: "Mark Linear project as completed",
+                             detail: linearStatus.map { "Current status is \($0.name)" } ?? "In Linear"))
         }
         if let number = project.previewPullNumber, githubConnected, previewRuns(preview?.phase) {
-            out.append(.init(kind: .preview, title: "Delete the preview of #\(number)",
-                             detail: "Posts /delete-preview on the pull request"))
+            out.append(.init(kind: .preview, title: "Delete the preview",
+                             detail: "Associated to PR #\(number)"))
         }
         if worktrees > 0 {
-            out.append(.init(kind: .worktrees, title: worktrees == 1 ? "Remove its worktree" : "Remove its \(worktrees) worktrees",
-                             detail: "Nothing uncommitted in \(worktrees == 1 ? "it" : "them"); the \(worktrees == 1 ? "branch stays" : "branches stay")"))
+            out.append(.init(kind: .worktrees, title: worktrees == 1 ? "Remove 1 worktree" : "Remove \(worktrees) worktrees",
+                             detail: "Linked to this project, doesn't affect branches"))
         }
         return out
     }

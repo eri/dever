@@ -94,8 +94,8 @@ final class ProjectCompletionTests: XCTestCase {
         }
         XCTAssertTrue(steps(0).isEmpty)
         XCTAssertEqual(steps(1).map(\.kind), [.worktrees])
-        XCTAssertEqual(steps(1).first?.title, "Remove its worktree")
-        XCTAssertEqual(steps(3).first?.title, "Remove its 3 worktrees")
+        XCTAssertEqual(steps(1).first?.title, "Remove 1 worktree")
+        XCTAssertEqual(steps(3).first?.title, "Remove 3 worktrees")
     }
 
     func testStepsOfferThePreviewOnlyWhileItRuns() {

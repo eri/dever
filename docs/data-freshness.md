@@ -367,7 +367,7 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 
 ### Settings › Agents: worktrees
 | A project page: "Remove worktree" under Delivery | A local folder; nothing remote | Not offered | Proposed once the branch's pull request is merged (`GitHubStore`, as last read) and the worktree is clean and free; removed with git, the list read again, a refusal said under the line. "Not now" hides it until the app quits |
-| "Mark as done" with "Remove its N worktrees" ticked | Local folders | Not offered | Listed before the mark (a done project's issues are no longer read), removed after it; a refusal shows on the line with "Try again". Not put back by "Undo": the branches stay and a start makes the worktree again |
+| "Mark as done" with "Remove N worktrees" ticked | Local folders | Not offered | Listed before the mark (a done project's issues are no longer read), removed after it; a refusal shows on the line with "Try again". Not put back by "Undo": the branches stay and a start makes the worktree again |
 
 | Exit or action | May have changed | Today | Target |
 | --- | --- | --- | --- |

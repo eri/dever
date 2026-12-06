@@ -517,7 +517,7 @@ refuses a worktree that holds work; the branch stays.
 The removal is **proposed where it happens** (`AgentWorktreeStore`, one reading for the three places):
 under a project's Delivery panel, one quiet line once a branch of its issues is merged and its worktree
 is clean and free ("Remove worktree", or "Not now", remembered until the app quits); and in the "Mark
-as done" confirmation, a ticked line "Remove its N worktrees", merged or not, like the other things
+as done" confirmation, a ticked line "Remove N worktrees", merged or not, like the other things
 Dever does then.
 
 Phases 1 and 2 can swap: 2 first gives the clearer development phase sooner, with sessions tied to

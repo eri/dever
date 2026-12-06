@@ -51,9 +51,9 @@ final class CompletionStore: ObservableObject {
     /// The confirmation's lines in a snapshot run: both, from made-up states.
     static var demoSteps: [ProjectCompletion.Step]? {
         guard snapshotScene != nil else { return nil }
-        return [.init(kind: .linear, title: "Move the Linear project to Completed", detail: "Now In Progress"),
-                .init(kind: .preview, title: "Delete the preview of #4714", detail: "Posts /delete-preview on the pull request"),
-                .init(kind: .worktrees, title: "Remove its 2 worktrees", detail: "Nothing uncommitted in them; the branches stay")]
+        return [.init(kind: .linear, title: "Mark Linear project as completed", detail: "Current status is In Progress"),
+                .init(kind: .preview, title: "Delete the preview", detail: "Associated to PR #4714"),
+                .init(kind: .worktrees, title: "Remove 2 worktrees", detail: "Linked to this project, doesn't affect branches")]
     }
 
     func setDemo(mentions: [UUID: [Mention]], undo: Undo?) {
