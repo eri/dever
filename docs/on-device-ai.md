@@ -442,12 +442,14 @@ and takes over long messages and failed pipelines from Apple's model.
 - **Onboarding** has an Intelligence stage (`OnboardingIntelligence.swift`), after the channel names and
   before the first project: the tools are connected and described by then, and the projects are the way
   out of onboarding. It replaces the quiet line the Connect stage carried while there was nothing to choose.
-  - **Where Local Intelligence is offered** (Apple silicon, 16 GB or more), the answer has three rows:
-    "Download Local Intelligence" (Recommended; "Gemma 4 by Google · 5.2 GB · issues summed up too"),
-    "Apple Intelligence only" ("Nothing to download", only where Apple's model runs now) and "Not
-    now"; the lead names no model ("Dever sums up long messages and long issues, and explains failed
-    pipelines, with a model that runs on your Mac.") and the facts say the download's size instead of
-    "Nothing to install". Download starts it in the background and the stage goes on; Not now or
+  - **Where Local Intelligence is offered** (Apple silicon, 16 GB or more), the answer has three rows,
+    and the two that name a model read side by side: "Gemma 4, by Google" (Recommended) and "Apple
+    Intelligence" (only where Apple's model runs now) each list the same three uses with a check or a cross
+    (Messages, Failed pipelines, Long issues: the long issues are the difference), then what they cost
+    ("5.2 GB download, in the background"; "Built into macOS, nothing to download"); then "Not now". No
+    line is cut. The lead names no model ("Dever can sum up long messages and long issues, and explain
+    failed pipelines, with a model that runs on your Mac."), and the facts under the rows keep only
+    what both share. Download starts it in the background and the stage goes on; Not now or
     Apple only stops a download under way. A Mac that cannot run Apple's model but is offered Local
     Intelligence has the stage, with the first and last rows.
   - **Left,** top to bottom, under the head every stage of onboarding shares (`StageHead`: a glyph and

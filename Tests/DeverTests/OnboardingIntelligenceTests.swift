@@ -28,10 +28,29 @@ final class OnboardingIntelligenceTests: XCTestCase {
         XCTAssertEqual(I.current(on: false, local: false, apple: true), .none)
     }
 
-    func testTheDownloadsSizeIsSaidWhereItIsChosen() {
-        let said = OnboardingIntelligence.terms(.available, local: true).map(\.text)
-        XCTAssertTrue(said.contains { $0.contains("GB") })
+    func testTheTwoModelsReadSideBySide() {
+        typealias I = OnboardingIntelligence
+        let local = I.option(.local, localOffered: true, recommended: true)
+        let apple = I.option(.apple, localOffered: true, recommended: false)
+        XCTAssertEqual(local.tag, "Recommended")
+        XCTAssertNil(apple.tag)
+        // The same uses on both rows; only the long issues differ.
+        XCTAssertEqual(local.uses.map(\.name), apple.uses.map(\.name))
+        XCTAssertTrue(local.uses.allSatisfy(\.included))
+        XCTAssertEqual(apple.uses.filter { !$0.included }.map(\.name), ["Long issues"])
+        // What each costs, on its own row.
+        XCTAssertTrue(local.cost?.text.contains("GB") == true)
+        XCTAssertTrue(apple.cost?.text.contains("nothing to download") == true)
+        XCTAssertTrue(apple.spoken.contains("not Long issues"))
+        // Without the download offered, the Apple row is a plain switch.
+        XCTAssertTrue(I.option(.apple, localOffered: false, recommended: true).uses.isEmpty)
+        XCTAssertNil(I.option(.none, localOffered: true, recommended: false).tag)
+    }
+
+    func testTheSharedFactsLeaveTheCostToTheRows() {
+        let said = OnboardingIntelligence.terms(.available, localOffered: true).map(\.text)
         XCTAssertFalse(said.contains("Nothing to install"))
+        XCTAssertFalse(said.contains { $0.contains("GB") })
     }
 
     func testAnUnsupportedMacHasNeitherTheStageNorItsMark() {
