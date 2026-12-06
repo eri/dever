@@ -6,11 +6,32 @@ final class OnboardingIntelligenceTests: XCTestCase {
 
     func testTheStageIsOfferedWhereTheModelRunsNowOrAfterAFix() {
         let features: [IntelligenceFeature] = [.messageSummary]
-        XCTAssertTrue(Stage.offersIntelligence(.available, features: features))
-        XCTAssertTrue(Stage.offersIntelligence(.notReady, features: features))
-        XCTAssertTrue(Stage.offersIntelligence(.off, features: features))
-        XCTAssertFalse(Stage.offersIntelligence(.unsupported, features: features))
-        XCTAssertFalse(Stage.offersIntelligence(.available, features: []))
+        XCTAssertTrue(Stage.offersIntelligence(.available, features: features, localOffered: false))
+        XCTAssertTrue(Stage.offersIntelligence(.notReady, features: features, localOffered: false))
+        XCTAssertTrue(Stage.offersIntelligence(.off, features: features, localOffered: false))
+        XCTAssertFalse(Stage.offersIntelligence(.unsupported, features: features, localOffered: false))
+        XCTAssertFalse(Stage.offersIntelligence(.available, features: [], localOffered: false))
+        // A Mac without Apple's model that is offered Local Intelligence has the stage.
+        XCTAssertTrue(Stage.offersIntelligence(.unsupported, features: features, localOffered: true))
+    }
+
+    func testTheAnswersFollowWhatTheMacCanRun() {
+        typealias I = OnboardingIntelligence
+        XCTAssertEqual(I.answers(.available, localOffered: false), [.apple, .none])
+        XCTAssertEqual(I.answers(.off, localOffered: false), [])
+        XCTAssertEqual(I.answers(.available, localOffered: true), [.local, .apple, .none])
+        XCTAssertEqual(I.answers(.unsupported, localOffered: true), [.local, .none])
+        XCTAssertEqual(I.answers(.notReady, localOffered: true), [.local, .none])
+        XCTAssertEqual(I.current(on: true, local: true, apple: true), .local)
+        XCTAssertEqual(I.current(on: true, local: false, apple: true), .apple)
+        XCTAssertEqual(I.current(on: true, local: false, apple: false), .none, "no Apple row to hold the choice")
+        XCTAssertEqual(I.current(on: false, local: false, apple: true), .none)
+    }
+
+    func testTheDownloadsSizeIsSaidWhereItIsChosen() {
+        let said = OnboardingIntelligence.terms(.available, local: true).map(\.text)
+        XCTAssertTrue(said.contains { $0.contains("GB") })
+        XCTAssertFalse(said.contains("Nothing to install"))
     }
 
     func testAnUnsupportedMacHasNeitherTheStageNorItsMark() {

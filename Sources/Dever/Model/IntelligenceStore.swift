@@ -76,50 +76,71 @@ enum IntelligenceFeature: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// What is announced and not built: a second model, downloaded to the Mac, for the jobs Apple's
-/// built-in one cannot do (docs/local-model-benchmark.md). Nothing here runs a model; it decides
-/// where the announcement shows.
+/// How Local Intelligence, the model Dever downloads (docs/local-model-benchmark.md, section 9),
+/// is offered and described. Nothing here runs a model or touches its files (`LocalModelStore`).
 enum LocalModelOutlook {
-    /// The memory the benchmark's recommendation asks for.
-    static let memoryFloor: UInt64 = 16 * 1_073_741_824
-
-    static var appleSilicon: Bool {
-        #if arch(arm64)
-        true
-        #else
-        false
-        #endif
+    /// Offered only on Apple silicon with 16 GB or more (`LocalModel.offered`).
+    static func offered(memory: UInt64 = ProcessInfo.processInfo.physicalMemory,
+                        appleSilicon: Bool = LocalModel.appleSilicon) -> Bool {
+        LocalModel.offered(memory: memory, appleSilicon: appleSilicon)
     }
 
-    /// The announcement is made only on a Mac the recommendation covers: Apple silicon with 16 GB
-    /// or more. Elsewhere it would promise what may never reach that Mac.
-    static func announced(memory: UInt64 = ProcessInfo.processInfo.physicalMemory,
-                          appleSilicon: Bool = LocalModelOutlook.appleSilicon) -> Bool {
-        appleSilicon && memory >= memoryFloor
-    }
-
-    /// What it will bring, in the user's terms; the order of the picture in Settings.
+    /// What it brings, in the user's terms; the order of the pictures in Settings. The channel
+    /// catch-up stays dropped whatever the model (on-device-ai.md, 5.1).
     enum Promise: String, CaseIterable, Identifiable, Sendable {
-        case channel = "A busy channel, caught up"
         case issue = "A long issue, summed up"
         case pipeline = "A failed pipeline, explained"
         var id: String { rawValue }
     }
 
-    /// The benefit, never the model's size: "larger" reads as "heavier on my Mac".
-    static let title = "Catch up without reading it all"
+    static let title = "Local Intelligence"
+    /// What it is and why it is worth a download, never "larger": that reads as "heavier on my Mac".
+    static func lead(today: Bool) -> String {
+        "A second model, downloaded once, that runs on this Mac. It sums up long issues"
+            + (today ? ", and takes over long messages and failed pipelines from Apple's model." : ", shortens long messages and explains failed pipelines.")
+    }
     static let terms = ["Runs entirely on this Mac", "Nothing leaves it"]
 
-    /// Why a second model, in one line. `today`: this Mac shortens messages with Apple's model.
-    static func reason(today: Bool) -> String {
-        (today ? "Today Dever shortens one message at a time. " : "")
-            + "A second model, an optional download, will take on a whole channel, issue or pipeline."
+    /// What the user is told before the download (local-model-benchmark.md, section 7): what it
+    /// is and where it comes from, its size, its memory, its power, and that it goes at will.
+    static var source: String {
+        "\(LocalModel.name) by \(LocalModel.maker) · \(size(LocalModel.size))"
+    }
+    /// The licence the weights are published under (local-model-benchmark.md, section 2).
+    static let acknowledgement = "Gemma 4 is made by Google and published under the Apache 2.0 licence."
+    static let licenceURL = URL(string: "https://www.apache.org/licenses/LICENSE-2.0")!
+    static let cost = "From Hugging Face, once. While it writes it uses about 4.5 GB of memory and some power; idle, nothing. Remove it at any time."
+
+    /// "5.2 GB", "340 MB": in the app's English whatever the Mac's language, as Finder counts.
+    static func size(_ bytes: Int64) -> String {
+        let value = Double(bytes)
+        return value >= 1e9 ? String(format: "%.1f GB", value / 1e9) : String(format: "%.0f MB", max(1, value / 1e6))
+    }
+
+    /// The row's words for each state of the download: a title, and a line under it.
+    static func describe(_ state: LocalModelStore.State) -> (title: String, detail: String) {
+        switch state {
+        case .notOffered, .absent:
+            return (source, cost)
+        case .downloading(let received, let total):
+            return ("Downloading · \(size(received)) of \(size(total))", "It goes on in the background. Features move to it when it is ready.")
+        case .checking:
+            return ("Checking the download", "Making sure every file is the one published.")
+        case .interrupted(let received, let total):
+            return ("Paused at \(size(received)) of \(size(total))", "The connection dropped or Dever quit. What came is kept.")
+        case .noRoom(let needed):
+            return ("Not enough free space", "\(size(needed)) more must be free on this Mac's disk.")
+        case .damaged:
+            return ("The download was damaged", "A file did not match the published one and was deleted.")
+        case .installed:
+            return ("\(LocalModel.name) by \(LocalModel.maker) · installed", "Uses about 4.5 GB of memory while it writes; idle, nothing. \(size(LocalModel.size)) on disk.")
+        }
     }
 
     /// Settings › Intelligence exists when there is something to show on it: a built feature on a
-    /// Mac that can run Apple's model (now or after a fix in System Settings), or the announcement.
-    static func settingsPage(availability: IntelligenceAvailability, anyFeature: Bool, announced: Bool) -> Bool {
-        (availability != .unsupported && anyFeature) || announced
+    /// Mac that can run Apple's model (now or after a fix in System Settings), or Local Intelligence.
+    static func settingsPage(availability: IntelligenceAvailability, anyFeature: Bool, offered: Bool) -> Bool {
+        (availability != .unsupported && anyFeature) || (offered && anyFeature)
     }
 }
 
@@ -168,7 +189,10 @@ enum IntelligencePreferences {
 final class IntelligenceStatus: ObservableObject {
     static let shared = IntelligenceStatus()
 
+    /// Apple's system model.
     @Published private(set) var availability: IntelligenceAvailability
+    /// Local Intelligence: `.available` once its files are downloaded and checked.
+    @Published private(set) var local: IntelligenceAvailability
 
     /// Captures: `DEVER_SNAPSHOT_INTELLIGENCE=available|notReady|off|unsupported` stands in for the
     /// system's answer and shows every feature's interface, built or not.
@@ -177,10 +201,20 @@ final class IntelligenceStatus: ObservableObject {
     }
 
     private let read: () -> IntelligenceAvailability
+    private let readLocal: () -> IntelligenceAvailability
 
-    init(read: @escaping () -> IntelligenceAvailability = { SystemLanguageModelClient().availability }) {
+    /// Local Intelligence's files on disk, or a development copy (`DEVER_LOCAL_MODEL`).
+    nonisolated static func localAvailability() -> IntelligenceAvailability {
+        if let snapshot = LocalModelStore.snapshotOverride { return snapshot == .installed ? .available : .unsupported }
+        return (LocalLanguageModel.developmentLocation ?? LocalModel.installedLocation()) == nil ? .unsupported : .available
+    }
+
+    init(read: @escaping () -> IntelligenceAvailability = { SystemLanguageModelClient().availability },
+         readLocal: @escaping () -> IntelligenceAvailability = IntelligenceStatus.localAvailability) {
         self.read = read
+        self.readLocal = readLocal
         availability = Self.snapshotOverride ?? read()
+        local = Self.snapshotOverride == nil || LocalModelStore.snapshotOverride != nil ? readLocal() : .unsupported
         guard Self.snapshotOverride == nil else { return }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -191,6 +225,8 @@ final class IntelligenceStatus: ObservableObject {
     func refresh() {
         let now = Self.snapshotOverride ?? read()
         if now != availability { availability = now }
+        let localNow = Self.snapshotOverride == nil || LocalModelStore.snapshotOverride != nil ? readLocal() : .unsupported
+        if localNow != local { local = localNow }
     }
 
     private func watch() {
@@ -202,10 +238,14 @@ final class IntelligenceStatus: ObservableObject {
         }
     }
 
-    /// `feature` has an interface right now: built, switched on, and the model is ready.
+    /// `feature` has an interface right now: built, switched on, and a model that runs it is ready.
     func offers(_ feature: IntelligenceFeature) -> Bool {
-        availability == .available && IntelligenceFeature.shipped.contains(feature) && IntelligencePreferences.isOn(feature)
+        Intelligence.route(feature, system: availability, local: local) != nil
+            && IntelligenceFeature.shipped.contains(feature) && IntelligencePreferences.isOn(feature)
     }
+
+    /// Some model can write here now, Apple's or Local Intelligence.
+    var anyModel: Bool { availability == .available || local == .available }
 }
 
 /// A generated text: sentences, each tied to the message it speaks of when there is one.

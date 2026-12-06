@@ -164,7 +164,7 @@ struct SystemLanguageModelClient: LanguageModel {
 /// what is on screen before what is not, and each feature on the model that does it best.
 actor Intelligence {
     static let shared = Intelligence(model: SystemLanguageModelClient(),
-                                     local: LocalLanguageModel(location: { LocalLanguageModel.developmentLocation }))
+                                     local: LocalLanguageModel(location: { LocalLanguageModel.developmentLocation ?? LocalModel.installedLocation() }))
 
     enum Priority: Int, Sendable { case background, onScreen }
 
@@ -191,6 +191,11 @@ actor Intelligence {
         if local == .available, feature != .detectedMentions { return .local }
         if feature == .issueSummary { return nil }
         return system == .available ? .system : nil
+    }
+
+    /// Lets Local Intelligence's memory go at once: the model is being removed.
+    func unloadLocal() async {
+        await (local as? LocalLanguageModel)?.unload()
     }
 
     nonisolated func route(_ feature: IntelligenceFeature) -> Route? {

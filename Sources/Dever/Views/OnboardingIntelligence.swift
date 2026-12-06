@@ -1,12 +1,13 @@
 import SwiftUI
 
 // The Intelligence stage of onboarding (docs/on-device-ai.md, section 6): one question, whether
-// Dever uses the model built into the Mac. It says whose model it is (Apple Intelligence), what
-// it does here, and what it costs (nothing to install, nothing leaves the Mac); two rows answer
-// it, on or off, over the same keys as Settings › Intelligence, and on the stage a long message
-// and a failed pipeline show the answer. While the model is off or not ready, the reason and the
-// way to System Settings instead of the rows. On a Mac that can never run the model the stage
-// is not part of the flow at all.
+// Dever uses a model on the Mac, and which. Where Local Intelligence is offered (Apple silicon,
+// 16 GB or more): download it, Apple's model alone (where it runs now), or not now. Elsewhere it
+// says whose model it is (Apple Intelligence), what it does here, and what it costs; two rows
+// answer it, on or off, over the same keys as Settings › Intelligence, and on the stage a long
+// message and a failed pipeline show the answer. While Apple's model is off or not ready and
+// nothing is offered instead, the reason and the way to System Settings instead of the rows. On
+// a Mac with no model to offer, the stage is not part of the flow at all.
 
 /// The uses the stage presents, in its order: those that exist in this build and have a picture.
 enum OnboardingIntelligence {
@@ -24,12 +25,32 @@ enum OnboardingIntelligence {
     static let onDetail = "Long messages summed up, failures explained"
     static let offDetail = "Turn it on any time in Settings"
 
-    /// What it costs, as short facts with a glyph each. "Nothing to install" only while the
-    /// model is there: off or not ready, the system may still have it to fetch. Never a word
-    /// on speed or power: a summary keeps the Mac's chip busy for a second or three.
-    static func terms(_ availability: IntelligenceAvailability) -> [(symbol: String, text: String)] {
+    /// Where Local Intelligence is offered: what it is, in one sentence.
+    static let localLead = "Dever sums up long messages and long issues, and explains failed pipelines, with a model that runs on your Mac."
+
+    /// The answers the stage gives, in order. With Local Intelligence offered: download it, keep
+    /// Apple's model alone (only where it can run now), or not now. Without: on or off.
+    enum Answer: Equatable, Sendable { case local, apple, none }
+
+    static func answers(_ availability: IntelligenceAvailability, localOffered: Bool) -> [Answer] {
+        guard localOffered else { return availability == .available ? [.apple, .none] : [] }
+        return availability == .available ? [.local, .apple, .none] : [.local, .none]
+    }
+
+    /// The answer that holds: Local Intelligence asked for or there, else whether any use is on
+    /// with Apple's model there to run it.
+    static func current(on: Bool, local: Bool, apple: Bool) -> Answer {
+        local ? .local : on && apple ? .apple : .none
+    }
+
+    /// What it costs, as short facts with a glyph each. "Nothing to install" only while Apple's
+    /// model is there and nothing is to be downloaded: off or not ready, the system may still have
+    /// it to fetch. The download's size where it is chosen. Never a word on speed: a summary keeps
+    /// the Mac's chip busy for a second or three.
+    static func terms(_ availability: IntelligenceAvailability, local: Bool = false) -> [(symbol: String, text: String)] {
         var terms = [("cpu", "Runs on your Mac's own chip"), ("lock", "Nothing leaves it")]
-        if availability == .available { terms.append(("checkmark.circle", "Nothing to install")) }
+        if local { terms.append(("arrow.down.circle", "\(LocalModelOutlook.size(LocalModel.size)), in the background")) }
+        else if availability == .available { terms.append(("checkmark.circle", "Nothing to install")) }
         return terms
     }
 
@@ -43,6 +64,7 @@ enum OnboardingIntelligence {
 
 struct IntelligenceControls: View {
     @ObservedObject private var status = IntelligenceStatus.shared
+    @ObservedObject private var localModel = LocalModelStore.shared
     @AppStorage(IntelligenceFeature.messageSummary.settingKey) private var summaries = true
     @AppStorage(IntelligenceFeature.explainFailure.settingKey) private var failures = true
     let next: () -> Void
@@ -52,23 +74,28 @@ struct IntelligenceControls: View {
         OnboardingIntelligence.features.contains { $0 == .messageSummary ? summaries : failures }
     }
 
-    /// The answer, written at once to the keys Settings reads, every use together.
-    private func choose(_ value: Bool) {
-        for feature in OnboardingIntelligence.features { IntelligencePreferences.set(feature, on: value) }
+    private var localOffered: Bool { localModel.state != .notOffered }
+    private var local: Bool { localModel.wanted || localModel.state == .installed }
+    private var answer: OnboardingIntelligence.Answer { OnboardingIntelligence.current(on: on, local: local, apple: status.availability == .available) }
+
+    /// The answer, written at once to the keys Settings reads, every use together; Local
+    /// Intelligence downloaded in the background, or a download under way stopped.
+    private func choose(_ value: OnboardingIntelligence.Answer) {
+        for feature in OnboardingIntelligence.features { IntelligencePreferences.set(feature, on: value != .none) }
+        if value == .local { localModel.download() } else if localModel.state != .installed { localModel.cancel() }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             // The sparkle is the mark every generated text carries in the app, here lit and alive.
             StageHead(eyebrow: OnboardingIntelligence.name, symbol: "sparkles", title: "Skip the long reads",
-                      lead: OnboardingIntelligence.lead, twinkles: true, beta: true)
+                      lead: localOffered ? OnboardingIntelligence.localLead : OnboardingIntelligence.lead,
+                      twinkles: true, beta: true)
             Group {
-                if status.availability == .available {
+                let answers = OnboardingIntelligence.answers(status.availability, localOffered: localOffered)
+                if !answers.isEmpty {
                     VStack(spacing: 8) {
-                        choice(selected: on, title: "Turn it on", tag: "Recommended",
-                               detail: OnboardingIntelligence.onDetail) { choose(true) }
-                        choice(selected: !on, title: "Not now", tag: nil,
-                               detail: OnboardingIntelligence.offDetail) { choose(false) }
+                        ForEach(answers, id: \.self) { row($0, first: $0 == answers.first) }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Local Intelligence")
@@ -85,9 +112,24 @@ struct IntelligenceControls: View {
         .motion(Motion.ui, fade: true, value: status.availability)
     }
 
+    private func row(_ value: OnboardingIntelligence.Answer, first: Bool) -> some View {
+        let tag = first && value != .none ? "Recommended" : nil
+        return switch value {
+        case .local:
+            choice(selected: answer == .local, title: "Download Local Intelligence", tag: tag,
+                   detail: "Gemma 4 by \(LocalModel.maker) · \(LocalModelOutlook.size(LocalModel.size)) · issues summed up too") { choose(.local) }
+        case .apple:
+            choice(selected: answer == .apple, title: localOffered ? "Apple Intelligence only" : "Turn it on", tag: tag,
+                   detail: localOffered ? "Nothing to download" : OnboardingIntelligence.onDetail) { choose(.apple) }
+        case .none:
+            choice(selected: answer == .none, title: "Not now", tag: nil,
+                   detail: OnboardingIntelligence.offDetail) { choose(.none) }
+        }
+    }
+
     /// The facts on one line where they fit, one under the other where they do not.
     private var terms: some View {
-        let labels = ForEach(OnboardingIntelligence.terms(status.availability), id: \.text) { term in
+        let labels = ForEach(OnboardingIntelligence.terms(status.availability, local: answer == .local), id: \.text) { term in
             HStack(spacing: 6) {
                 Image(systemName: term.symbol).font(.system(size: 12, weight: .medium)).frame(width: 16)
                     .accessibilityHidden(true)

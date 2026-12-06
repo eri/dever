@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        // Local Intelligence asked for and not finished: the download goes on where it stopped.
+        if ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_DIR"] == nil { LocalModelStore.shared.resumeIfWanted() }
         // The coding agents' hooks tell Dever about their sessions here; a capture run listens to nothing.
         // Canary listens to no agent and leaves the agents' plugins alone.
         if ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_DIR"] == nil, !Canary.isOn {

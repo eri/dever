@@ -1,7 +1,7 @@
 import SwiftUI
 
 // How Intelligence is presented as a product (docs/on-device-ai.md, section 6): what exists is
-// marked Beta, what is coming is a picture, not a control. Nothing here calls a model.
+// marked Beta; Local Intelligence is offered with what it costs. Nothing here calls a model.
 
 /// A small word beside a title: "Beta" in lime where a feature exists and is still being proven,
 /// "Coming soon" in muted ink where it does not exist yet. Text, not a control.
@@ -23,26 +23,25 @@ struct StageTag: View {
     }
 }
 
-/// The announcement of the local model: a dashed frame (a place kept, not a control), the tag, one
-/// title and why, three small pictures of what it will do, and its terms. Nothing in it can be clicked.
-struct ComingSoonBlock: View {
+/// Local Intelligence in Settings: what it is, two small pictures of what it does, the download
+/// row in each of its states (the one control), and its terms.
+struct LocalIntelligenceBlock: View {
+    @ObservedObject private var store = LocalModelStore.shared
     /// This Mac shortens messages with Apple's model today (or would, once it is on).
     var today = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Text(LocalModelOutlook.title).font(.system(size: 16, weight: .semibold)).tracking(-0.2)
-                    .foregroundStyle(Soot.ink)
-                StageTag(kind: .comingSoon)
-            }
-            .padding(.bottom, 6)
-            Text(LocalModelOutlook.reason(today: today)).font(.system(size: 13)).foregroundStyle(Soot.muted)
+            Text(LocalModelOutlook.title).font(.system(size: 16, weight: .semibold)).tracking(-0.2)
+                .foregroundStyle(Soot.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 6)
+            Text(LocalModelOutlook.lead(today: today)).font(.system(size: 13)).foregroundStyle(Soot.muted)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 20)
+                .padding(.bottom, 16)
             HStack(alignment: .top, spacing: 20) {
                 ForEach(LocalModelOutlook.Promise.allCases) { promise in
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
                         PromisePicture(promise: promise)
                         Text(promise.rawValue).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink)
                             .fixedSize(horizontal: false, vertical: true)
@@ -50,28 +49,78 @@ struct ComingSoonBlock: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.bottom, 20)
+            .padding(.bottom, 16)
+            SettingRows {
+                let words = LocalModelOutlook.describe(store.state)
+                VStack(spacing: 0) {
+                    SettingRow(title: words.title, detail: words.detail, divided: false) { actions }
+                    if let fraction { DownloadBar(fraction: fraction).padding(.bottom, 14) }
+                }
+                .motion(Motion.ui, fade: true, value: store.state)
+            }
+            .padding(.bottom, 12)
             HStack(spacing: 16) {
                 ForEach(LocalModelOutlook.terms.indices, id: \.self) { index in
                     Label(LocalModelOutlook.terms[index], systemImage: Self.termSymbols[index]).labelStyle(TermLabel())
                 }
+                Spacer(minLength: 0)
+                ExternalLink("Apache 2.0 licence", destination: LocalModelOutlook.licenceURL, tint: .muted,
+                             font: .system(size: 12, weight: .semibold))
+                    .accessibilityHint(LocalModelOutlook.acknowledgement)
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 12)
-            .strokeBorder(Soot.edge.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
     }
 
-    private var spoken: String {
-        let promises = LocalModelOutlook.Promise.allCases.map(\.rawValue).joined(separator: ", ")
-        let terms = LocalModelOutlook.terms.joined(separator: ". ")
-        return "Coming soon. \(LocalModelOutlook.title). \(LocalModelOutlook.reason(today: today)) \(promises). \(terms)."
+    private var fraction: Double? {
+        switch store.state {
+        case .downloading(let received, let total), .interrupted(let received, let total):
+            total > 0 ? Double(received) / Double(total) : 0
+        case .checking: 1
+        default: nil
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        switch store.state {
+        case .notOffered:
+            EmptyView()
+        case .absent:
+            Button("Download") { store.download() }.buttonStyle(PrimaryButton(size: .panel))
+        case .downloading, .checking:
+            Button("Cancel") { store.cancel() }.buttonStyle(SecondaryButton())
+        case .interrupted:
+            HStack(spacing: 8) {
+                Button("Cancel") { store.cancel() }.buttonStyle(SecondaryButton())
+                Button("Resume") { store.download() }.buttonStyle(PrimaryButton(size: .panel))
+            }
+        case .noRoom, .damaged:
+            Button("Try again") { store.download() }.buttonStyle(SecondaryButton())
+        case .installed:
+            Button("Remove") { Task { await store.remove() } }.buttonStyle(DestructiveButton())
+        }
     }
 
     private static let termSymbols = ["laptopcomputer", "lock"]
+}
+
+/// How much of the model is on disk: a hairline track, the received part in lime.
+private struct DownloadBar: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Soot.line)
+                Capsule().fill(Soot.lime).frame(width: max(4, geo.size.width * min(1, fraction)))
+            }
+        }
+        .frame(height: 4)
+        .motion(Motion.ui, value: fraction)
+        .accessibilityElement()
+        .accessibilityLabel("Downloaded")
+        .accessibilityValue("\(Int((fraction * 100).rounded())) percent")
+    }
 }
 
 private struct TermLabel: LabelStyle {
@@ -111,17 +160,6 @@ private struct PromisePicture: View {
     @ViewBuilder
     private var raw: some View {
         switch promise {
-        case .channel:
-            // A conversation: people (three tints) and their bubbles, of uneven length.
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(zip([Theme.chart1, Theme.chart3, Theme.chart2], [92, 58, 110]).enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 6) {
-                        Circle().fill(row.0).frame(width: 12, height: 12)
-                        RoundedRectangle(cornerRadius: 6).fill(Soot.edge.opacity(0.3))
-                            .frame(width: CGFloat(row.1), height: 12)
-                    }
-                }
-            }
         case .issue:
             // A ticket: its state and identifier, a title, then a paragraph that runs the full width.
             VStack(alignment: .leading, spacing: 6) {

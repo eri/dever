@@ -71,13 +71,15 @@ Consequences for the design, true whatever the measurements say:
    priorities shown as data are always the raw value. The model may explain beside a fact; it never
    replaces, recolours or reorders one. An explanation of a pipeline failure sits next to the link to
    the real log, never instead of it.
-3. **Everything stays on the Mac.** Only the system model. No online AI service, no Slack, Linear or
-   GitHub content sent anywhere else. Generated text lives in memory, with one exception asked for by
-   the user: the summary of a long message is kept in a file on this Mac (`SummaryCache`, readable by
-   the user alone) so that it is not written again at every launch; it leaves the file when its
-   message is read, when it is older than the days after which Settings calls a channel quiet (14
-   unless set), and when "Long messages" is switched off. The wording in the app: "Runs on this Mac.
-   Nothing leaves it."
+3. **Nothing leaves the Mac.** Two models, both on this Mac: Apple's system model, and Local
+   Intelligence (Gemma 4 E4B, downloaded on the user's yes and run by Dever, section 6). No online AI
+   service, no Slack, Linear or GitHub content sent anywhere else. The model's download is the only
+   request Local Intelligence makes, and it carries none of the user's data. Generated text lives in
+   memory, with one exception asked for by the user: the summary of a long message is kept in a file
+   on this Mac (`SummaryCache`, readable by the user alone) so that it is not written again at every
+   launch; it leaves the file when its message is read, when it is older than the days after which
+   Settings calls a channel quiet (14 unless set), and when "Long messages" is switched off. The
+   wording in the app: "Runs on this Mac. Nothing leaves it."
 4. **Silent rather than inventive.** Too little material, a refusal, a guardrail or an error: no generated text at all and no error message; the screen is the one of today.
    No system notification is ever built from generated text or triggered by a model's judgement.
    An input too long to read whole is read in part only where the feature says which part and the
@@ -356,15 +358,17 @@ Summaries
   Long messages                         [on]
   Language            [ Source | English ]
 
-┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐
-  Catch up without reading it all  (Coming soon)
-  Today Dever shortens one message at a time. A second model,
-  an optional download, will take on a whole channel, issue or pipeline.
-  [picture]            [picture]           [picture]
-  A busy channel,      A long issue,       A failed pipeline,
-  caught up            summed up           explained
+Local Intelligence
+A second model, downloaded once, that runs on this Mac. It sums up long issues,
+and takes over long messages and failed pipelines from Apple's model.
+  [picture]                 [picture]
+  A long issue, summed up   A failed pipeline, explained
+┌─────────────────────────────────────────────────────────────┐
+  Gemma 4 E4B by Google · 5.2 GB                  [Download]
+  From Hugging Face, once. While it writes it uses about 4.5 GB
+  of memory and some power; idle, nothing. Remove it at any time.
+└─────────────────────────────────────────────────────────────┘
   Runs entirely on this Mac · Nothing leaves it
-└ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘
 ```
 
 - **Language** applies to summaries only: "Source" (default) keeps the language of what is summarised,
@@ -377,21 +381,38 @@ Summaries
   says first what Intelligence is for, then what Beta means here (`betaHeadline`): Dever reads the long
   parts for you on this Mac, it can be wrong, the original is always one click away. Short sentences,
   no colon and no semicolon in what the user reads. A feature added to `built` is marked without touching the page.
-- **Coming soon.** The local model of docs/local-model-benchmark.md is announced, not built
-  (`LocalModelOutlook`, `ComingSoonBlock`). A dashed frame, so that it reads as a place kept and never as
-  a disabled control: no switch, no button, nothing dimmed, nothing clickable. Its title is the benefit
-  ("Catch up without reading it all"); one line says why a second model (Apple's shortens one message,
-  this one will take on a whole channel, issue or pipeline) and that it is an optional download; three
-  small pictures in the app's own shapes show the raw thing and, behind the sparkle, what will be
-  written of it. No date, no model name, no size. "Larger" was tried in the title and refused: it reads
-  as "heavier on my Mac". To VoiceOver the block is one element that reads the whole announcement; it
-  does not move, so Reduce Motion changes nothing.
-- **Where the announcement shows:** only on a Mac the benchmark's recommendation covers, Apple silicon
-  with 16 GB of memory or more (`LocalModelOutlook.announced`). On any other Mac it would promise what
-  may never reach it.
+- **Local Intelligence** (`LocalIntelligenceBlock`, `LocalModelStore`): Gemma 4 E4B, chosen in
+  docs/local-model-benchmark.md (sections 4, 4b and 9). Before the download the row says what it is
+  and who made it, its size, where it comes from, the memory and power it takes while it writes and
+  that it goes at will (`LocalModelOutlook.describe`); one control a state: Download; Cancel while
+  downloading, with a lime bar; Resume and Cancel when the connection dropped or Dever quit (what came
+  is kept); Try again when the disk is short ("5.1 GB more must be free") or a file did not match its
+  checksum (deleted); Remove once installed, which lets the memory go and deletes the files.
+  - **The files:** `mlx-community/gemma-4-e4b-it-4bit` at a pinned revision (the one measured), every
+    file with its size and SHA-256 in `LocalModel.files`; under `~/Library/Application Support/Dever/Models`,
+    shared by Dever and Dever Canary, excluded from backups. Downloaded in the background with HTTP
+    byte ranges, written to disk as it comes, retried three times after a network failure, resumed at
+    the next launch when the user had said yes (`intelligence.local.wanted`). Every file is checked
+    against its checksum once; later launches check sizes and a marker. A new revision comes with an
+    app release, after the real-model tests ran on it; the earlier one is deleted when it is fetched.
+  - **The licence label.** The build's card says `license: gemma`, a leftover of Gemma 3; Google
+    publishes Gemma 4 under Apache 2.0, which the row's acknowledgement states. A Dever-made
+    conversion or a hosted copy would carry the right label (local-model-benchmark.md, section 2).
+  - **Where:** only on Apple silicon with 16 GB of memory or more (`LocalModel.offered`). Elsewhere the
+    block and the onboarding answer do not exist.
+  - **Once installed** every built feature runs on it (`Intelligence.route`), Apple's model or not;
+    the feature switches stay the user's.
 - **Onboarding** has an Intelligence stage (`OnboardingIntelligence.swift`), after the channel names and
   before the first project: the tools are connected and described by then, and the projects are the way
   out of onboarding. It replaces the quiet line the Connect stage carried while there was nothing to choose.
+  - **Where Local Intelligence is offered** (Apple silicon, 16 GB or more), the answer has three rows:
+    "Download Local Intelligence" (Recommended; "Gemma 4 by Google · 5.2 GB · issues summed up too"),
+    "Apple Intelligence only" ("Nothing to download", only where Apple's model runs now) and "Not
+    now"; the lead names no model ("Dever sums up long messages and long issues, and explains failed
+    pipelines, with a model that runs on your Mac.") and the facts say the download's size instead of
+    "Nothing to install". Download starts it in the background and the stage goes on; Not now or
+    Apple only stops a download under way. A Mac that cannot run Apple's model but is offered Local
+    Intelligence has the stage, with the first and last rows.
   - **Left,** top to bottom, under the head every stage of onboarding shares (`StageHead`: a glyph and
     a name in lime, the headline, one sentence): what is asked, by name (a lit sparkle, "Enable Local
     Intelligence" and the word Beta, whose tooltip gives the meaning); the headline "Skip the long
@@ -428,11 +449,10 @@ Summaries
     yet" and "Dever will use it once it is ready" (never "downloading", section 7), with "Open System
     Settings ↗". The picture stays: it shows what Dever will do. Back from System Settings the stage
     shows the two rows by itself (`IntelligenceStatus`).
-  - **A Mac that can never run it** (macOS before 26, `deviceNotEligible`): the stage is left out, with
-    its progress mark (`OnboardingView.Stage.flow`). Showing it disabled was set aside: every other
-    stage asks one thing the user can answer, and here there would be nothing to choose and nothing to
-    fix, only a reason to feel the Mac is too old. The local model to come is announced in Settings
-    alone, where it does not stand in the way of the first project.
+  - **A Mac with no model to offer** (no Apple model now or after a fix, and not offered Local
+    Intelligence): the stage is left out, with its progress mark (`OnboardingView.Stage.flow`). Showing
+    it disabled was set aside: every other stage asks one thing the user can answer, and here there
+    would be nothing to choose and nothing to fix, only a reason to feel the Mac is too old.
   - Captures: `docs/reviews/shots/onboarding-intelligence-{available,notReady,off,unsupported}.png`
     (onboarding is dark in both modes; `unsupported` shows the first-project stage and five marks).
 
@@ -440,13 +460,13 @@ Summaries
 
 | State | Pages | Settings › Intelligence |
 | --- | --- | --- |
-| macOS before 26, or a Mac that can never run it (`deviceNotEligible`) | nothing | where the local model is announced (above): "Apple Intelligence is not available on this Mac" and the Coming soon block alone, without its sentence about today, since a local model could reach this Mac. Elsewhere the page does not exist. |
-| Apple Intelligence off (`appleIntelligenceNotEnabled`) | nothing, plus the invitation once; onboarding's stage gives the reason and the link (section 6) | Beta beside the title, the reason in one sentence, "Open System Settings ↗", then the Coming soon block |
-| Model not there (`modelNotReady`: downloading, or held back by the system, for instance when Siri's language and the Mac's differ) | nothing, plus the invitation once | Beta beside the title, "Apple Intelligence is not ready on this Mac yet", "Dever will use it once it is ready", "Open System Settings ↗", then the Coming soon block. Never "downloading": the API does not say why. |
+| macOS before 26, or a Mac that can never run it (`deviceNotEligible`) | nothing, until Local Intelligence is installed: then its features | where Local Intelligence is offered: "Apple Intelligence is not available on this Mac" and the Local Intelligence block, without its words about taking over from Apple's model; once installed, the switches as section 6. Elsewhere the page does not exist. |
+| Apple Intelligence off (`appleIntelligenceNotEnabled`) | nothing, plus the invitation once; onboarding's stage gives the reason and the link (section 6) | Beta beside the title, the reason in one sentence, "Open System Settings ↗", then the Local Intelligence block where offered; once it is installed, the switches instead of the reason |
+| Model not there (`modelNotReady`: downloading, or held back by the system, for instance when Siri's language and the Mac's differ) | nothing, plus the invitation once | Beta beside the title, "Apple Intelligence is not ready on this Mac yet", "Dever will use it once it is ready", "Open System Settings ↗", then the Local Intelligence block where offered. Never "downloading": the API does not say why. |
 | Available | features on | as section 6 |
 
 - **The invitation:** one quiet line at the top of the Slack rail, the first time only, when the Mac
-  could run the model but it is off or not ready: what Dever would do here (shorten long messages) and
+  could run the model but it is off or not ready, and Local Intelligence is not installed: what Dever would do here (shorten long messages) and
   a link to System Settings. Dismissed once, never shown again.
 - **Slow:** skeleton lines in the reserved place; the content under it is usable at once. A long
   message's block says "Summarising" on one line; "Show original" does not wait.
