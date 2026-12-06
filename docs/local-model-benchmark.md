@@ -2,11 +2,12 @@
 
 Five language models that run on a Mac, put to the six jobs Dever has or wants, to decide what
 on-device intelligence is built on. First measured on 11 November 2026 on battery; measured again on
-mains power on 20 and 23 November, with Gemma 4 E4B and Gemma 4 E2B added. Background and the rules every
+mains power on 20 and 23 November, with Gemma 4 E4B and Gemma 4 E2B added; four newer models tried on
+6 December ([section 4b](#4b-four-newer-candidates-6-december)). Background and the rules every
 generated text follows: [on-device-ai.md](on-device-ai.md). No code in the app comes with this document.
 
 Contents: [answer](#1-the-answer-in-short) · [candidates](#2-candidates) · [method](#3-method) ·
-[results](#4-results) · [raw outputs](#5-a-few-raw-outputs-side-by-side) · [machine cost](#6-what-each-model-costs-the-machine) ·
+[results](#4-results) · [newer candidates](#4b-four-newer-candidates-6-december) · [raw outputs](#5-a-few-raw-outputs-side-by-side) · [machine cost](#6-what-each-model-costs-the-machine) ·
 [product](#7-for-the-product) · [options](#8-options) · [recommendation](#9-recommendation) ·
 [not measured](#10-what-was-not-measured)
 
@@ -32,6 +33,9 @@ times the memory. One step down, Gemma 4 E2B, is twice as fast as E4B but falls 
 31: it gets priorities wrong, says a log shows a cause it does not, and swaps expected and actual values.
 E4B is the smallest model that holds. No model writes a useful reply under the "commit the user to
 nothing" rule.
+
+Four newer models looked up and measured on 6 December (Ministral 3 8B, Granite 4.2 8B and 3B, Nemotron
+3.5 Bolt E4B) do not change this: none is more reliable than Gemma 4 E4B for the same cost (section 4b).
 
 **Recommendation:** an opt-in "Local Intelligence" download of **Gemma 4 E4B** (5.1 GB), run through MLX,
 on Macs with 16 GB or more, for issue summaries, pipeline failures and issues from a message, and for
@@ -302,6 +306,56 @@ if the input had said it; the instructions hold no example sentence, which is th
 **Stability.** The three Gemma gave the same answer, nearly word for word, in the three runs of most cases;
 Apple's model and Qwen changed their reading of a message from one run to the next (a3, a8, e1, f1).
 
+## 4b. Four newer candidates (6 December)
+
+Looked up on the day for the best balance between resources and reliability. Not kept for testing: Qwen4
+(released 4 December, only as a 35-billion-parameter model, about 18 GB at 4 bits), Inkling-2-Mini
+(17 GB at 4 bits), flint v1.1 (22 GB, preview licence). Measured, with the same 31 cases, instructions and
+sampling, on mains power with sleep blocked, three runs each, graded by hand like the others:
+
+| | Maker, licence | Disk | Memory loaded | Time, median (9 in 10 under) | Fully useful | False | Unusable | Shape |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gemma 4 E4B (for reference) | Google, Apache 2.0 | 5.06 GB | 4.4 to 4.8 GB | 1.5 s (2.6 s) | **22/31** | **2/31** | 3/31 | 100% |
+| Nemotron 3.5 Bolt E4B | NVIDIA, OpenMDW 1.1 (permissive) on a Gemma 4 base | 4.13 GB | 4.3 to 4.8 GB | 1.4 s (2.3 s) | 19/31 | 4/31 | 3/31 | 100% |
+| Granite 4.2 8B | IBM, Apache 2.0 | 4.84 GB | 4.7 to 5.6 GB | 3.9 s (6.0 s) | 11/31 | 7/31 | 5/31 | 94% |
+| Ministral 3 8B | Mistral AI, Apache 2.0 | 5.50 GB | 4.6 to 5.4 GB | 3.8 s (5.7 s) | 9/31 | 9/31 | 5/31 | 89% |
+| Granite 4.2 3B | IBM, Apache 2.0 | 2.02 GB | 2.1 to 2.8 GB | 1.4 s (2.6 s) | 3/31 | 8/31 | 18/31 | 60% |
+
+By job, fully useful cases (false cases in brackets):
+
+| Job | Gemma 4 E4B | Nemotron Bolt E4B | Granite 4.2 8B | Ministral 3 8B | Granite 4.2 3B |
+| --- | --- | --- | --- | --- | --- |
+| a. Long message (8) | 6 (0) | 5 (0) | 0 (0) | 3 (0) | 0 (1) |
+| b. Catch-up (4) | 2 (2) | 2 (2) | 1 (2) | 2 (1) | 0 (2) |
+| c. Reply (6) | 2 (0) | 2 (1) | 2 (1) | 1 (1) | 0 (2) |
+| d. Issue from a message (5) | 5 (0) | 4 (0) | 3 (2) | 1 (3) | 0 (2) |
+| e. CI failure (5) | 4 (0) | 4 (1) | 4 (1) | 1 (3) | 3 (0) |
+| f. Issue summary (3) | 3 (0) | 2 (0) | 1 (1) | 1 (1) | 0 (1) |
+
+- **Nemotron 3.5 Bolt E4B** is Gemma 4 E4B post-trained by NVIDIA, at the same speed and memory. It
+  writes clean JSON every time (Gemma wraps it in a code fence) and gets the test's expected and actual
+  values right, but it says the log that does not say why shows the cause (three runs of three), states
+  an undecided choice as decided twice, and is a little less useful than the Gemma it starts from. Its
+  licence, OpenMDW 1.1, is permissive (use, change and redistribution, notices kept) but was still under
+  review by the Open Source Initiative in August 2026; the Gemma base stays under Apache 2.0.
+- **Granite 4.2 8B** writes the best replies to a question of opinion (it takes the side the thread
+  supports, even under Dever's careful instructions) and keeps every detail, but its one-message summaries
+  are too long to show (the app drops a summary over 180 characters), it gives medium or high priority
+  to messages with no word on urgency, invents a cause for the silent log, and reverses the issue with
+  two approaches, as Apple's model does. Two and a half times slower than E4B.
+- **Ministral 3 8B**, from the French maker, writes good French and the best sentence on the risk to a
+  release date, but it is the least faithful of the four: urgent for a message that is not, a wrong
+  variable named in a TypeScript error, "the log does not show the cause" for two logs that do, the
+  reversed decision in all runs, and a reply that promises "by tomorrow, as discussed". It never answered
+  with bare JSON (always a code fence) and its tokenizer needs a fix flag to load correctly.
+- **Granite 4.2 3B**, the only one light enough for an 8 GB Mac, does not hold: two answers in five are
+  not the asked object at all, several speak in the author's voice or copy the instructions, and it
+  promises dates. Its log explanations are fine, which is the job a model this small does best.
+
+**Outcome:** no change to the recommendation. Gemma 4 E4B stays the best balance; Nemotron Bolt E4B is
+the only close alternative and brings nothing for Dever that guided generation does not already give.
+The 8-billion-parameter models cost more memory and time than E4B for less reliability on these jobs.
+
 ## 5. A few raw outputs, side by side
 
 **a2, a QA report: "21 criteria pass, 3 fail… APP-612 should be fixed before the release; the other two can follow."**
@@ -540,4 +594,5 @@ Swift package loads this model and gives what the Python one gave.
 - **One grader, 31 cases, three runs each.** The gaps between Apple, Qwen and the Gemma models are wide
   enough to survive a second grader; the gap between E4B and the 12B (22 against 25) is not, outside the
   catch-up.
-- **Other candidates.** Qwen3.5-9B, and 6- or 8-bit builds (which might lift E2B), were not run.
+- **Other candidates.** Qwen3.5-9B, Ministral 3 14B, Phi-4-mini, and 6- or 8-bit builds (which might
+  lift E2B or Granite 3B), were not run.
