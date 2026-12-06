@@ -556,11 +556,11 @@ struct ReleasesView: View {
 
     /// On opening, then every minute while the screen is in front: the feed within its budget,
     /// and the active projects' issues when they are older than five minutes (the list the
-    /// project page holds). Capture runs and Canary read nothing.
+    /// project page holds). Made-up data (Canary, a capture scene) reads nothing.
     private func keepCurrent() async {
         await store.refreshFeed(app)
         stage()
-        guard Snapshotter.directory == nil, !ReleaseDemo.isOn else { return }
+        guard !ReleaseDemo.isOn else { return }
         for project in app.activeProjects {
             if let linear = project.linear?.id { _ = try? await issues.load(project: linear, maxAge: 300, app: app) }
         }

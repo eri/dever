@@ -9,7 +9,8 @@ import Foundation
 @MainActor
 enum ReleaseDemo {
     static var scene: String? {
-        if Snapshotter.directory != nil, let raw = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_RELEASES"] { return raw }
+        // `live` captures the screen on what the app really reads: no made-up data.
+        if Snapshotter.directory != nil, let raw = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_RELEASES"] { return raw == "live" ? nil : raw }
         return Canary.isOn ? "qa" : nil
     }
 
