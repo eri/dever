@@ -264,6 +264,14 @@ names them and, under the first, one generated sentence.
   compiler /usr/bin/clang is not able to compile a simple test program"): the model picks the line
   and puts it in plain words, it does not diagnose. The three steps whose log states no error were
   never sent to it.
+- **On Local Intelligence once installed** (`Intelligence.route`), with every check above: the step is
+  still cut out in code, "the log does not say why" is still decided in code (the benchmark saw E4B
+  claim a log states its error when it does not, half the time), and the line it points at must still
+  be in the log. Measured on the same made-up steps, three passes each (`RealModelTests.testWhyAStepFailed`
+  with `DEVER_LOCAL_MODEL`, release build): 15 sentences shown, none false, 2.3 to 8.6 s, the three
+  quiet steps never sent. It stays closer to the log than Apple's model: for a failed Swift test it
+  copies the assertion line whole, and on a time-out one pass of three read "The operation was
+  canceled by the operation", weak but not false.
 - **Failures.** Offline, a rate limit, a rejected token, anything else: one line of fixed words and
   "Try again"; nothing is kept. No failed check on the latest commit any more: said so, and the
   repository is marked to be read again. The log gone or not readable with this account (403, 404,
@@ -284,6 +292,13 @@ names them and, under the first, one generated sentence.
   API requests and at most 64 kB per ask; one generation of 3 to 7 s.
 
 ### 5.7 Long messages as summaries
+
+**On Local Intelligence once installed, Apple's model otherwise** (`Intelligence.route`): the same
+instructions, the same shape, the same checks in code. Measured through the app's own path
+(`RealModelTests.testSummaryOfALongMessage` with `DEVER_LOCAL_MODEL`, release build): 1.2 to 1.9 s a
+summary, names and ticket numbers kept, French written when asked; a long QA report that asks for a
+fix before the release was called an Update rather than a Problem. Summaries
+already kept on disk from Apple's model stay until their message is read.
 
 - **Where:** the Slack rail, in the place of each message it would cut ("Show more", over 240
   characters). Not in the room, not for short messages.
@@ -506,8 +521,8 @@ and takes over long messages and failed pipelines from Apple's model.
 - `Services/LocalLanguageModel.swift`: Local Intelligence, Gemma 4 E4B run in Dever's process through
   MLX (`mlx-swift-lm`, pinned), and the only file that imports MLX. The same `LanguageModel` protocol:
   each guided answer is forced to a JSON Schema (`AnswerShape`, the same fields and words as the
-  system model's `@Generable` types, given to the model after the feature's instructions), greedy, so
-  the same input gives the same answer. Loaded on first use and let go after three minutes without use
+  system model's `@Generable` types, given to the model after the feature's instructions), decoded
+  greedily (the GPU's arithmetic still makes two passes differ now and then). Loaded on first use and let go after three minutes without use
   (`ResidentModel`): about 4.5 GB while loaded, nothing after. Its context is held to 8,192 tokens.
 - `Intelligence` routes each feature to a model (`Intelligence.route`): Local Intelligence takes every
   feature once installed; without it the system model keeps what it did, and the issue summary, out
@@ -538,11 +553,11 @@ and takes over long messages and failed pipelines from Apple's model.
 | --- | --- | --- |
 | 0. Ground | **Done.** `Intelligence` service and availability gating, `IntelligenceStore`, the mark and the generated block, Settings › Intelligence, the one-time invitation, snapshot states, tests, measurements (section 2). | |
 | 1. Slack catch-up | **Dropped** after four forms on real channels (5.1). | 0 |
-| 1b. Long messages | **Built:** 5.7, with kinds and the arrow for what is asked of the user, tuned on real channels. | 0 |
+| 1b. Long messages | **Built:** 5.7, with kinds and the arrow for what is asked of the user, tuned on real channels. On Local Intelligence once installed. | 0 |
 | 2. Writing | **Dropped:** issue from a message (5.3) and the reply draft (5.4). | 0 |
 | 2b. Detected mentions | **Dropped:** built by name in code, removed (5.2). | |
 | 3. Issue summary | **Built** on Local Intelligence (5.5). | 0, Local Intelligence |
-| 4. Pipeline failure | **Built:** the failed checks and the log tail read on click, then 5.6. | 0 |
+| 4. Pipeline failure | **Built:** the failed checks and the log tail read on click, then 5.6. On Local Intelligence once installed. | 0 |
 
 Each phase updates data-freshness.md (a budget row for each new kind of data in section 4, the new exits
 in section 5) in the same change.

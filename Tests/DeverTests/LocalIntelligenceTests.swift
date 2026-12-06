@@ -56,6 +56,24 @@ final class IntelligenceRouteTests: XCTestCase {
     }
 }
 
+final class MessageSummaryRouteTests: XCTestCase {
+    func testALongMessageGoesToLocalIntelligenceOnceInstalled() async throws {
+        let input = MessageSummary.Input(author: "Lina", text: String(repeating: "The export drops rows after the 500th. ", count: 12), language: "English")
+        let both = Intelligence(model: NamedModel(name: "Apple's summary of the export.", availability: .available),
+                                local: NamedModel(name: "Gemma's summary of the export.", availability: .available))
+        let local = try await MessageSummary.write(input, with: both)
+        XCTAssertEqual(local.sentences.first?.text, "Gemma's summary of the export.")
+        let appleOnly = Intelligence(model: NamedModel(name: "Apple's summary of the export.", availability: .available),
+                                     local: NamedModel(name: "Gemma's summary of the export.", availability: .unsupported))
+        let apple = try await MessageSummary.write(input, with: appleOnly)
+        XCTAssertEqual(apple.sentences.first?.text, "Apple's summary of the export.")
+        // Apple's model off and nothing downloaded: silence, as before.
+        let none = Intelligence(model: NamedModel(name: "x", availability: .off), local: nil)
+        do { _ = try await MessageSummary.write(input, with: none); XCTFail("expected a throw") }
+        catch { XCTAssertEqual(error as? IntelligenceError, .unavailable) }
+    }
+}
+
 final class AnswerShapeTests: XCTestCase {
     func testSchemaIsJSONWithEveryFieldRequiredInOrder() throws {
         let schema = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(AnswerShape.failure.schema.utf8)) as? [String: Any])

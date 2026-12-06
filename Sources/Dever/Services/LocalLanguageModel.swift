@@ -148,7 +148,7 @@ final class LocalLanguageModel: LanguageModel, @unchecked Sendable {
         return IssueSummaryAnswer(standing: shape.standing, toSettle: shape.toSettle)
     }
 
-    /// One answer forced to `shape`, decoded. Greedy: the same input gives the same answer.
+    /// One answer forced to `shape`, decoded. Greedy, though the GPU's sums make passes differ now and then.
     func guided<T: Decodable>(instructions: String, prompt: String, shape: AnswerShape, maximumTokens: Int) async throws -> T {
         let schema = shape.schema
         let instructions = instructions + "\n" + shape.instructions

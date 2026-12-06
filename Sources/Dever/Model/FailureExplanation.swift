@@ -168,13 +168,15 @@ enum FailureExplanation {
     }
 
     /// One sentence on why the step failed, or nil when the log does not say. Asked ahead of
-    /// what waits in the background: someone clicked.
+    /// what waits in the background: someone clicked. Local Intelligence once installed, Apple's
+    /// model otherwise; the checks in code hold for both (E4B also says a log states its error
+    /// when it does not, half the time: local-model-benchmark.md, section 4).
     static func write(job: String, step: String?, excerpt: PipelineLog.Excerpt, with intelligence: Intelligence = .shared) async throws -> String? {
         guard PipelineLog.statesAnError(excerpt) else {
             MessageSummary.log.notice("failure: the log states no error, the model is not asked")
             return nil
         }
-        return try await intelligence.perform(.onScreen) { model in
+        return try await intelligence.perform(.onScreen, for: .explainFailure) { model in
             let room = TextBudget.room(contextSize: model.contextSize, instructions: await model.tokenCount(instructions), reserve: 250)
             // Half the window at most: a log costs many tokens a line, and time with them.
             guard let prompt = await prompt(job: job, step: step, excerpt: excerpt, room: min(room, 1_600), cost: model.tokenCount) else {
