@@ -924,6 +924,9 @@ private struct RepositoriesSection: View {
                 .padding(.top, 20)
                 .transition(.opacity)
             }
+            // On this Mac: where each repository is cloned, and the worktrees made beside them.
+            CloneList()
+            AgentWorktreeList()
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: app.repositoryMode)
         .task(id: app.github != nil) { await repos.load(app) }
@@ -1440,17 +1443,6 @@ private struct AgentsSection: View {
     @EnvironmentObject var app: AppState
     @AppStorage(AgentPreferences.preferredKey) private var preferred = ""
     @ObservedObject private var usage = AgentUsageStore.shared
-    @State private var clones = AgentPreferences.clones
-    /// What the last pick or search did, or why it was refused.
-    @State private var note: (text: String, failed: Bool)?
-    @State private var searching = false
-
-    /// Every repository a project follows, once.
-    private var repositories: [String] {
-        var seen = Set<String>()
-        return app.projects.flatMap { app.repositories(for: $0) }.filter { seen.insert($0.lowercased()).inserted }
-    }
-
     private var choice: AgentChoice { AgentChoice(stored: preferred) }
     @AppStorage(AgentPreferences.lastToolKey) private var lastTool = AgentTool.claudeCode.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1458,15 +1450,21 @@ private struct AgentsSection: View {
 
     /// One choice of "Default agent": a mark, a name, the lime ring on the chosen one. A
     /// preference never asked shows as "Ask each time".
-    private func choiceTile<Mark: View>(_ option: AgentChoice, name: String, @ViewBuilder mark: () -> Mark) -> some View {
+    private func choiceTile<Mark: View>(_ option: AgentChoice, name: String, caption: String? = nil,
+                                        @ViewBuilder mark: () -> Mark) -> some View {
         let on = choice == option || (option == .ask && choice == .unset)
         return Button {
             withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85)) { preferred = option.stored }
         } label: {
             VStack(spacing: 8) {
                 mark().frame(height: 28)
-                Text(name).font(.system(size: 13, weight: on ? .semibold : .medium)).foregroundStyle(on ? Soot.ink : Soot.muted)
-                    .lineLimit(1).minimumScaleFactor(0.9)
+                VStack(spacing: 1) {
+                    Text(name).font(.system(size: 13, weight: on ? .semibold : .medium)).foregroundStyle(on ? Soot.ink : Soot.muted)
+                        .lineLimit(1).minimumScaleFactor(0.9)
+                    if let caption {
+                        Text(caption).font(.system(size: 11)).foregroundStyle(Soot.muted).lineLimit(1).minimumScaleFactor(0.9)
+                    }
+                }
             }
             .frame(maxWidth: .infinity)
             .frame(height: 84)
@@ -1478,8 +1476,19 @@ private struct AgentsSection: View {
                 }
             }
         }
+    /// The agents whose usage Dever holds no reading of: "Most usage left" cannot weigh them.
+    private var unmeasured: [AgentTool] { AgentTool.allCases.filter { usage.entries[$0]?.usage == nil } }
+
+    /// Under "Most usage left", while it cannot compare every agent.
+    private var mostLeftCaption: String? {
+        let measured = AgentTool.allCases.filter { !unmeasured.contains($0) }
+        if unmeasured.isEmpty { return nil }
+        if measured.isEmpty { return "No usage known yet" }
+        return "Only \(ListFormatter.localizedString(byJoining: measured.map(\.label))) for now"
+    }
+
         .buttonStyle(RowButton(lift: .tone, radius: 12))
-        .accessibilityLabel(name)
+        .accessibilityLabel(caption.map { "\(name), \($0)" } ?? name)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -1495,13 +1504,13 @@ private struct AgentsSection: View {
         case .mostLeft:
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let pick = AgentRecommendation.pick(usage.entries, at: context.date, fallback: AgentTool(rawValue: lastTool) ?? .claudeCode)
-                let unread = AgentTool.allCases.filter { !$0.usageIsReadable }.map(\.label)
+                let unread = unmeasured.map(\.label)
                 HStack(spacing: 6) {
                     Text("Right now:").foregroundStyle(Soot.muted)
                     AgentMark(tool: pick.tool, size: 16)
                     Text("\(pick.tool.label) · \(pick.reason)").fontWeight(.medium).foregroundStyle(Soot.ink)
                     if !unread.isEmpty {
-                        Text("· \(ListFormatter.localizedString(byJoining: unread))'s usage cannot be read yet")
+                        Text("· \(ListFormatter.localizedString(byJoining: unread)) \(unread.count == 1 ? "has" : "have") no usage known yet")
                             .foregroundStyle(Soot.muted).lineLimit(1)
                     }
                 }
@@ -1521,13 +1530,13 @@ private struct AgentsSection: View {
                 ForEach(AgentTool.allCases) { tool in
                     choiceTile(.tool(tool), name: tool.label) { AgentMark(tool: tool, size: 28) }
                 }
-                choiceTile(.mostLeft, name: "Most usage left") {
+                choiceTile(.mostLeft, name: "Most usage left", caption: mostLeftCaption) {
                     // A gauge: whichever agent has the most room when you start.
-                    Image(systemName: "gauge.with.needle.fill").font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(choice == .mostLeft ? Soot.lime : Soot.muted)
+                    Image(systemName: Glyph.usageLeft.symbol).font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(choice == .mostLeft ? Soot.ink : Soot.muted)
                 }
                 choiceTile(.ask, name: "Ask each time") {
-                    Image(systemName: "questionmark.circle").font(.system(size: 22, weight: .medium))
+                    Image(systemName: Glyph.askEachTime.symbol).font(.system(size: 22, weight: .medium))
                         .foregroundStyle(choice == .ask || choice == .unset ? Soot.ink : Soot.muted)
                 }
             }
@@ -1544,95 +1553,17 @@ private struct AgentsSection: View {
                 }
             }
             .padding(.top, 20)
-            // The one sentence about what following means, short enough to be read.
-            HStack(spacing: 7) {
+            // What showing sessions installs and what leaves the Mac, said where it is read.
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: Glyph.local.symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.muted)
                     .accessibilityHidden(true)
-                Text("Following stays on this Mac. Project context goes to the agent only when it asks.")
-                    .font(.system(size: 13)).foregroundStyle(Soot.ink.opacity(0.85))
+                Text("Sessions stay on this Mac. What an agent reads through Dever goes to its own model.")
+                    .font(.system(size: 13)).foregroundStyle(Soot.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 14)
-            .help("Following adds Dever's plugin to the agent, with the agent's own plugin command: a few hooks that tell Dever when a session starts, works, waits for you and finishes, and three tools the agent can call to read an issue, its Slack thread and its pull requests. Dever keeps a session's state and the agent's last sentence in memory, and reads no conversation.")
-
-            HStack(alignment: .firstTextBaseline) {
-                Text("Your clones").font(.system(size: 13, weight: .semibold)).foregroundStyle(Soot.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 16)
-                if !repositories.isEmpty {
-                    Button(searching ? "Looking…" : "Find them in a folder…", action: search)
-                        .buttonStyle(TertiaryButton(tint: .lime, lift: Soot.surface, font: .system(size: 13, weight: .medium)))
-                        .disabled(searching)
-                        .help("Pick a folder; Dever finds the clones under it by their GitHub remote")
-                }
-            }
-            .padding(.top, 28).padding(.bottom, 10)
-            if repositories.isEmpty {
-                Text("No project follows a repository yet.").font(.system(size: 13)).foregroundStyle(Soot.muted)
-            } else {
-                SettingRows {
-                    ForEach(Array(repositories.enumerated()), id: \.element) { index, name in
-                        let clone = AgentPreferences.clone(of: name, in: clones)
-                        VStack(spacing: 0) {
-                            HStack(spacing: 12) {
-                                BrandLogo(service: .github, size: 20).foregroundStyle(Soot.ink).opacity(clone == nil ? 0.55 : 1)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: name).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
-                                    Text(verbatim: clone.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Asked at the first start on it")
-                                        .font(.system(size: 12)).foregroundStyle(Soot.muted).lineLimit(1).truncationMode(.middle)
-                                }
-                                Spacer(minLength: 16)
-                                Button(clone == nil ? "Choose…" : "Change…") { choose(name) }
-                                    .buttonStyle(SecondaryButton())
-                                    .accessibilityLabel("\(clone == nil ? "Choose" : "Change") the folder of \(name)")
-                            }
-                            .frame(minHeight: 56)
-                            if index < repositories.count - 1 { Rectangle().fill(Soot.line).frame(height: 1) }
-                        }
-                    }
-                }
-                .help("A worktree goes beside its clone, in .dever/worktrees. A branch already checked out somewhere is opened where it is.")
-            }
-            if let note {
-                Text(note.text).font(.system(size: 12)).foregroundStyle(note.failed ? Theme.negative : Soot.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-                    .transition(.opacity)
-            }
-            AgentWorktreeList()
         }
-        .motion(Motion.ui, fade: true, value: note?.text)
-        .onAppear { clones = AgentPreferences.clones }
         .task { await usage.refresh() }
-    }
-
-    private func choose(_ repository: String) {
-        guard let folder = AgentFolderPanel.choose(clone: repository) else { return }
-        do {
-            try AgentLauncher.register(folder, as: repository)
-            note = nil
-        } catch {
-            note = (error.localizedDescription, true)
-        }
-        clones = AgentPreferences.clones
-    }
-
-    /// Fills in the repositories whose clone is under the folder picked; those already set are kept.
-    private func search() {
-        guard let folder = AgentFolderPanel.chooseSearchFolder() else { return }
-        searching = true
-        let wanted = repositories
-        Task {
-            let found = await Task.detached { CloneFinder.clones(under: folder) }.value
-            var added = 0
-            for name in wanted where AgentPreferences.clone(of: name) == nil {
-                if let clone = found[name.lowercased()] { AgentPreferences.setClone(clone, for: name); added += 1 }
-            }
-            clones = AgentPreferences.clones
-            searching = false
-            note = (added == 0 ? "No new clone found under \((folder.path as NSString).abbreviatingWithTildeInPath)"
-                               : "\(added) clone\(added == 1 ? "" : "s") found", false)
-        }
     }
 }
 
@@ -1642,7 +1573,6 @@ private struct AgentCard: View {
     let tool: AgentTool
     let entry: AgentUsageEntry?
     @AppStorage private var surface: String
-    @AppStorage private var context: Bool
     /// nil while the agent is being asked.
     @State private var connected: Bool?
     @State private var busy = false
@@ -1654,7 +1584,6 @@ private struct AgentCard: View {
         self.tool = tool
         self.entry = entry
         _surface = AppStorage(wrappedValue: AgentSurface.app.rawValue, AgentPreferences.surfaceKey(tool))
-        _context = AppStorage(wrappedValue: true, AgentPreferences.contextKey(tool))
     }
 
     private var followed: Binding<Bool> {
@@ -1668,8 +1597,8 @@ private struct AgentCard: View {
         if looked, binary == nil { return ("Not found on this Mac", false) }
         switch connected {
         case nil: return ("Checking…", false)
-        case true?: return ("Sessions followed", false)
-        case false?: return ("Sessions not followed", false)
+        case true?: return ("Dever shows its sessions", false)
+        case false?: return ("Dever doesn't see its sessions", false)
         }
     }
 
@@ -1683,11 +1612,12 @@ private struct AgentCard: View {
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                Toggle("Follow \(tool.label)'s sessions", isOn: followed)
+                Toggle("Show \(tool.label)'s sessions in Dever", isOn: followed)
                     .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
                     .disabled(busy || binary == nil || connected == nil)
-                    .help(tool == .codex ? "Dever shows what \(tool.label) is doing on an issue. \(tool.label) asks you to review the hooks once."
-                                         : "Dever shows what \(tool.label) is doing on an issue")
+                    .sootTip("Show its sessions", detail: tool == .codex
+                             ? "Dever shows what \(tool.label) is doing on an issue. \(tool.label) asks you to review the hooks once."
+                             : "Dever shows what \(tool.label) is doing on an issue.")
             }
             row("Opens in") {
                 SegmentPicker(label: "\(tool.label) opens in",
@@ -1695,21 +1625,6 @@ private struct AgentCard: View {
                               selection: $surface, width: nil, track: Soot.ground)
             }
             row("Usage left") { left }
-            // What the agent may ask Dever: only once it is followed, since the plugin carries the tools.
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Project context").font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink)
-                    Text("It can read the issue, its Slack thread and its pull requests")
-                        .font(.system(size: 12)).foregroundStyle(Soot.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Toggle("\(tool.label) can read project context", isOn: $context)
-                    .labelsHidden().toggleStyle(.switch).tint(Soot.lime).controlSize(.small)
-            }
-            .opacity(connected == true ? 1 : 0.5)
-            .disabled(connected != true)
-            .help("When \(tool.label) asks, Dever answers with the issue, the Slack thread Linear links to it, and its pull requests. What it reads goes to \(tool.label)'s own model, like anything else you give it.")
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1765,12 +1680,18 @@ private struct AgentCard: View {
                 } else if let problem = entry?.problem, usage == nil {
                     UsageProblem(text: problem, detail: entry?.detail)
                 } else {
-                    Text(quiet(usage, now: now)).font(.system(size: 13)).foregroundStyle(Soot.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(quiet(usage, now: now)).font(.system(size: 13)).foregroundStyle(Soot.muted)
+                        if usage == nil, entry?.problem == nil, entry?.loading != true, let source = reportSource {
+                            Text(source).font(.system(size: 12)).foregroundStyle(Soot.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .help(usage.map { "\($0.line(at: now))\nUpdated \($0.readAt.formatted(date: .omitted, time: .shortened))" }
-                  ?? (tool.usageIsReadable ? "\(tool.label) is asked when this page opens" : "\(tool.label) passes its usage to Dever from a session on an issue (Project context on)"))
+            .sootTip("Usage left", detail: usage.map { "\($0.line(at: now))\nUpdated \($0.readAt.formatted(date: .omitted, time: .shortened))" }
+                     ?? (tool.usageIsReadable ? "\(tool.label) is asked when this page opens." : reportSource))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Left: \(usage.map { $0.line(at: now) } ?? quiet(usage, now: now))")
         }
@@ -1780,7 +1701,14 @@ private struct AgentCard: View {
         if let usage { return usage.short(at: now) }
         if let problem = entry?.problem { return problem }
         if entry?.loading == true { return "Asking…" }
-        return tool.usageIsReadable ? "Not read yet" : "Not reported yet"
+        return tool.usageIsReadable ? "Not read yet" : "None sent yet"
+    }
+
+    /// For a tool Dever cannot ask: where its usage comes from, and what is missing for it to come.
+    private var reportSource: String? {
+        guard !tool.usageIsReadable else { return nil }
+        let source = "\(tool.label) sends it at the start of a session on an issue, in its desktop app."
+        return connected == true ? source : source + " Show its sessions first."
     }
 
     private func change(connect: Bool) {

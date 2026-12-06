@@ -106,15 +106,15 @@ enum AgentMCP {
         result(["content": [["type": "text", "text": text]], "isError": failed], id: id)
     }
 
-    static func listing(allowed: Bool) -> [String: Any] {
-        ["tools": allowed ? tools.map { tool in
+    static func listing() -> [String: Any] {
+        ["tools": tools.map { tool in
             var properties: [String: Any] = ["issue": ["type": "string", "description": tool.argument]]
             for argument in tool.more { properties[argument.name] = ["type": "string", "description": argument.description] }
             return ["name": tool.name, "description": tool.description,
                     "inputSchema": ["type": "object", "properties": properties,
                                     "required": ["issue"] + tool.more.filter(\.required).map(\.name)] as [String: Any],
                     "annotations": ["readOnlyHint": tool.readOnly]] as [String: Any]
-        } : []]
+        }]
     }
 }
 

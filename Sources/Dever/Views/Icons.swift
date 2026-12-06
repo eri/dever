@@ -180,6 +180,8 @@ enum Glyph: String, CaseIterable {
     case local = "lock"
     case appearance = "paintpalette"
     case offline = "wifi.slash"
+    case usageLeft = "gauge.with.needle"
+    case askEachTime = "questionmark.bubble"
     // The release week
     case freeze = "snowflake"
     case approve = "hand.thumbsup"
@@ -228,6 +230,8 @@ enum Glyph: String, CaseIterable {
         case .local: "Stays local"
         case .appearance: "Appearance"
         case .offline: "Offline"
+        case .usageLeft: "Usage left"
+        case .askEachTime: "Ask each time"
         case .freeze: "Stop merging"
         case .approve: "Go"
         case .ship: "Production"

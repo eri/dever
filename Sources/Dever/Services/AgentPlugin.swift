@@ -107,7 +107,7 @@ enum AgentPlugin {
 
     When you have finished the work on an issue, call `propose_update` once with a short account of what you did, what you did not verify, and, if it applies, the state the issue should move to and a reply for its Slack thread. It changes nothing: the developer sees it in Dever and applies, edits or dismisses it. Do not move the issue or post in Slack yourself unless the developer asked you to.
 
-    Each takes the issue's identifier. If a tool says Dever is not running or that project context is switched off, carry on without it and say so in your answer; do not ask the developer to paste the content unless you are blocked.
+    Each takes the issue's identifier. If a tool says Dever is not running, carry on without it and say so in your answer; do not ask the developer to paste the content unless you are blocked.
 
     """
 

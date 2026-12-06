@@ -275,9 +275,7 @@ final class AgentSessionTests: XCTestCase {
                        .call(.init(tool: "get_thread", arguments: ["issue": "ENG-12"])))
         XCTAssertEqual(read(#"{"jsonrpc":"2.0","id":2,"method":"resources/list"}"#), .unknown("resources/list"))
         XCTAssertNil(read("not json"))
-        // A switched-off agent is offered nothing.
-        XCTAssertEqual((AgentMCP.listing(allowed: false)["tools"] as? [Any])?.count, 0)
-        let offered = try XCTUnwrap(AgentMCP.listing(allowed: true)["tools"] as? [[String: Any]])
+        let offered = try XCTUnwrap(AgentMCP.listing()["tools"] as? [[String: Any]])
         XCTAssertEqual(offered.count, 5)
         // Only the proposal is not read-only, and it asks for a summary.
         let propose = try XCTUnwrap(offered.first { $0["name"] as? String == "propose_update" })

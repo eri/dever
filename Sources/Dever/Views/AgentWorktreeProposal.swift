@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Under a project's Delivery panel, when a pull request has merged and the worktree Dever made
 /// for its branch is still there, clean and free: one quiet line that proposes to remove it.
-/// "Not now" keeps it until the app quits; Settings › Agents lists every worktree at any time.
+/// "Not now" keeps it until the app quits; Settings › Repositories lists every worktree at any time.
 struct AgentWorktreeProposal: View {
     @EnvironmentObject var app: AppState
     @ObservedObject private var store = AgentWorktreeStore.shared

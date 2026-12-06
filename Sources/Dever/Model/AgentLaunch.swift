@@ -63,7 +63,7 @@ enum AgentSurface: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings › Agents, in UserDefaults: where each repository is cloned on this Mac, and where each tool opens.
+/// Settings, in UserDefaults: where each repository is cloned on this Mac (Repositories), and where each tool opens (Agents).
 enum AgentPreferences {
     /// Repository ("owner/name", lowercased) to the path of its clone. Clones live wherever the
     /// user keeps them, so each is asked for once, at the first start on that repository.
@@ -73,12 +73,6 @@ enum AgentPreferences {
     /// The preferred agent: a tool's raw value, "ask", or nothing while it was never asked.
     static let preferredKey = "agentPreferred"
 
-    /// Whether a tool may read project context (the issue, its Slack thread, its pull requests)
-    /// through Dever; on unless switched off.
-    static func contextKey(_ tool: AgentTool) -> String { "agentContext.\(tool.rawValue)" }
-    static func context(_ tool: AgentTool) -> Bool {
-        UserDefaults.standard.object(forKey: contextKey(tool)) as? Bool ?? true
-    }
     /// Whether Dever's plugin was in the tool when it was last asked: what a brief may promise.
     static func followedKey(_ tool: AgentTool) -> String { "agentFollowed.\(tool.rawValue)" }
     static func followed(_ tool: AgentTool) -> Bool { UserDefaults.standard.bool(forKey: followedKey(tool)) }

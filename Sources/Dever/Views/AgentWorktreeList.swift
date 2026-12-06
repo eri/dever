@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The worktrees Dever made beside the clones, with the ones that can go: Settings › Agents.
+/// The worktrees Dever made beside the clones, with the ones that can go: Settings › Repositories.
 /// Shows nothing while there is none. Removing asks git, which refuses a worktree holding
 /// uncommitted work; the branch always stays.
 struct AgentWorktreeList: View {
@@ -45,34 +45,46 @@ struct AgentWorktreeList: View {
         let standing = entry.standing(sessions: Array(agents.sessions.values), mergedBranches: store.merged(entry.repository, app: app),
                                       doneBranches: doneBranches)
         let name = entry.branch ?? entry.path.lastPathComponent
+        let place = "\(entry.repository) · \((entry.path.path as NSString).abbreviatingWithTildeInPath)"
         return HStack(spacing: 12) {
-            Image(systemName: "arrow.triangle.branch").font(.system(size: 13, weight: .medium))
+            Image(systemName: Glyph.branch.symbol).font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Soot.muted).frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name)
                     .font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundStyle(Soot.ink).lineLimit(1)
-                Text(verbatim: "\(entry.repository) · \((entry.path.path as NSString).abbreviatingWithTildeInPath)")
-                    .font(.system(size: 12)).foregroundStyle(Soot.muted).lineLimit(1).truncationMode(.middle)
+                    .sootTip(whenCut: Text(verbatim: name).font(.system(size: 13, weight: .medium, design: .monospaced)), title: name)
+                // Where it stands first, so a long path never hides it; the path is cut in the middle.
+                HStack(spacing: 0) {
+                    Text(standingLabel(standing)).foregroundStyle(standing == .uncommitted ? Theme.chart3 : Soot.muted)
+                        .fixedSize()
+                    Text(verbatim: " · \(place)").foregroundStyle(Soot.muted).lineLimit(1).truncationMode(.middle)
+                        .sootTip(whenCut: Text(verbatim: " · \(place)").font(.system(size: 12)), title: place)
+                }
+                .font(.system(size: 12))
             }
             Spacer(minLength: 12)
-            switch standing {
-            case .removable, .leftover:
-                Text(standing == .removable ? "Merged" : "Project done").font(.system(size: 13)).foregroundStyle(Soot.muted)
+            if standing == .removable || standing == .leftover {
                 Button(removing == entry.id ? "Removing…" : "Remove") { remove(entry) }
                     .buttonStyle(TertiaryButton(tint: .muted, lift: Soot.ground, font: .system(size: 13, weight: .medium)))
                     .disabled(removing != nil)
-                    .help(standing == .removable ? "Its pull request is merged and nothing is left in it. The branch stays."
-                                                 : "Its project is marked as done and nothing uncommitted is left in it. The branch stays.")
+                    .sootTip("Remove the worktree", detail: standing == .removable
+                             ? "Its pull request is merged and nothing is left in it. The branch stays."
+                             : "Its project is marked as done and nothing uncommitted is left in it. The branch stays.")
                     .accessibilityLabel("Remove the worktree of \(name)")
-            case .inUse(let tool):
-                Text("\(tool.label) is in it").font(.system(size: 13)).foregroundStyle(Soot.muted)
-            case .uncommitted:
-                Text("Uncommitted work").font(.system(size: 13)).foregroundStyle(Theme.chart3)
-            case .notMerged:
-                Text("Not merged").font(.system(size: 13)).foregroundStyle(Soot.muted)
             }
         }
         .frame(minHeight: 56)
+    }
+
+    /// Where a worktree stands, in a few words under its name.
+    private func standingLabel(_ standing: AgentWorktreeEntry.Standing) -> String {
+        switch standing {
+        case .removable: "Merged"
+        case .leftover: "Project done"
+        case .inUse(let tool): "\(tool.label) is in it"
+        case .uncommitted: "Uncommitted work"
+        case .notMerged: "Not merged"
+        }
     }
 
     private func scan() async {

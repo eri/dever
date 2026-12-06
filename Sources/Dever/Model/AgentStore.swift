@@ -64,7 +64,7 @@ final class AgentStore: ObservableObject {
             IssueStore.shared.projects.values.lazy.flatMap(\.issues)
                 .first { $0.branchName?.lowercased() == branch.lowercased() }?.identifier
         }
-        guard AgentReminder.needed(event: event, contextOn: AgentPreferences.context(tool) && AgentPreferences.followed(tool),
+        guard AgentReminder.needed(event: event, contextOn: AgentPreferences.followed(tool),
                                    issue: issue, reminded: reminded.contains(event.sessionID),
                                    proposalAt: issue.flatMap { ProposalStore.shared.proposal(for: $0)?.at },
                                    sessionStart: started[event.sessionID]),

@@ -1,8 +1,8 @@
 import Foundation
 
 /// Answers a coding agent's questions from what Dever holds: the Model Context Protocol requests
-/// that reach the local bridge. Reads only. An agent whose "project context" is switched off in
-/// Settings › Agents is offered no tool and refused if it calls one.
+/// that reach the local bridge. Reads only. An agent has these tools while its sessions are shown
+/// (Settings › Agents): the plugin that carries them goes with that switch.
 @MainActor
 enum AgentContextServer {
     /// The answer to one request; nil for a notification, which has none.
@@ -11,7 +11,6 @@ enum AgentContextServer {
             return AgentMCP.failure(code: -32700, "Not a JSON-RPC request", id: NSNull())
         }
         guard let id else { return nil }
-        let allowed = AgentPreferences.context(tool)
         switch request {
         case .notification:
             return nil
@@ -23,13 +22,10 @@ enum AgentContextServer {
         case .ping:
             return AgentMCP.result([:], id: id)
         case .list:
-            return AgentMCP.result(AgentMCP.listing(allowed: allowed), id: id)
+            return AgentMCP.result(AgentMCP.listing(), id: id)
         case .unknown(let method):
             return AgentMCP.failure(code: -32601, "Dever does not know \(method)", id: id)
         case .call(let call):
-            guard allowed else {
-                return AgentMCP.text("Project context is switched off for \(tool.label) in Dever (Settings › Agents).", failed: true, id: id)
-            }
             guard AgentMCP.tools.contains(where: { $0.name == call.tool }) else {
                 return AgentMCP.failure(code: -32602, "Dever has no tool named \(call.tool)", id: id)
             }

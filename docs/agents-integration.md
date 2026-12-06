@@ -359,7 +359,7 @@ app (a panel, a row) needs more than MCP, and that part belongs to the plugin sy
 | Hook payloads change | fields are documented but both tools move fast | the bridge reads five events and three fields; unknown fields are ignored; a version check in Settings › Agents says when a tool is newer than the last one tested |
 | Hooks blocked by an organisation | managed hooks, Codex's trust review | both tools run the same `command` hook; Settings says Codex asks for a review of the hooks once, and cannot tell whether it was done |
 | Private conversations | transcripts hold everything | Dever never opens them; the one sentence shown comes from the hook, stays in memory, and is gone at quit |
-| Slack and Linear content reaching a model provider | an agent that calls `get_thread` sends the thread to Anthropic or OpenAI | it only happens on the agent's call, in a tool the user chose; said on the settings page; a "Project context" switch per agent, on by default. This is new for an app whose AI is otherwise on-device, and the README's claim must stay true as worded |
+| Slack and Linear content reaching a model provider | an agent that calls `get_thread` sends the thread to Anthropic or OpenAI | it only happens on the agent's call, in a tool the user chose; said on the settings page; the tools go with showing that agent's sessions. This is new for an app whose AI is otherwise on-device, and the README's claim must stay true as worded |
 | A local server other processes can call | loopback is reachable by anything on the Mac | bearer token from the Keychain, loopback only, read tools only, proposals never applied without a click |
 | Prompt injection through project content | a Slack message can tell the agent what to do | Dever's tools cannot write; the worst outcome is a bad proposal the user reads before applying |
 | A stale state taken for a live one | a killed session sends nothing | ages on every state, "working" turns old after ten minutes |
@@ -442,9 +442,11 @@ answers from the stores; the bridge serves `POST /mcp/<tool>`.
   and output and carries each request to the listener, reading the port and the token at each request.
   The agents' configuration therefore holds no port and no token, and survives a relaunch of Dever;
   without Dever the command answers "Dever is not running" itself.
-- **A switch per agent, "Project context", on by default** (decision 7: read freely). Off, the agent is
-  offered no tool and refused if it calls one. What an agent reads goes to its own model provider, only
-  when it asks: the settings page says so in one line.
+- **No switch of its own for the tools** (decision 7: read freely). An agent has them while its sessions
+  are shown, since the plugin carries them; someone who wants none stops showing that agent's sessions,
+  or simply does not use it. A "Project context" switch per agent was dropped: it guarded nothing the
+  choice of tool did not already. What an agent reads goes to its own model provider, only when it
+  asks: the settings page says so in one line.
 - **The skill** tells the agent to call `get_issue` first, and to carry on without the tools when Dever
   is not there. The brief gains one line pointing at the tools, only when the agent has them.
 - **An older plugin is replaced at launch** in a tool the user connected (the version is read from the
