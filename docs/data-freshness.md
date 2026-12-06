@@ -362,7 +362,7 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 | Open an issue from a row and come back | That issue | Not offered | The issue page's own rules; the board is derived from the stores |
 | Open the board | The active projects' issues | Not offered | Their issues are read if older than five minutes (the list the project page holds, one copy): the board ties a session to its issue and, when all is quiet, lists the issues ready to start by Delivery's rules. Rows stay while it reads; no skeleton, the board is derived. The agents' usage is read within its own budget |
 | "Answer in …" on a waiting agent | Nothing Dever displays from a service | Not offered | Nothing to mark dirty; the agent's next hook moves the row |
-| Open a "To review" row | That session's place on the board | Not offered | The row moves to "Recent" at once (memory only); the issue page still shows the agent's account |
+| Open a line of finished work (a check on the agent's mark) | That session's place on the board | Not offered | The line moves to "Recent" at once (memory only); the issue page still shows the agent's account |
 | "Start with …" on a quiet board | The issue's state in Linear | Not offered | Optimistic: the issue moves to the team's first started state, as a start from Delivery; put back if Linear refuses, said under the list. Invalidates the Delivery panel and the Overview through `IssueStore` |
 
 ### Settings › Agents: worktrees

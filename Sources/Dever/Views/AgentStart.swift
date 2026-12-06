@@ -56,6 +56,9 @@ struct AgentStartMenu: View {
     var fill: Color = Soot.surface
     /// The corner of the trigger the menu hangs from: trailing on a tile's right edge, leading in a narrow column.
     var edge: Alignment = .topTrailing
+    /// On a row of a list: a short "Start" with the agent's mark, lower and without an edge. Its
+    /// accessible name stays the full one.
+    var quiet = false
     /// Open, for the caller to raise the tile above the rows the menu hangs over.
     @Binding var open: Bool
     /// The tool opened on `folder`.
@@ -92,46 +95,52 @@ struct AgentStartMenu: View {
         return all
     }
 
+    private var height: CGFloat { quiet ? 28 : ButtonSize.panel.height }
+    private var font: Font { .system(size: quiet ? 13 : 14, weight: .medium) }
+    /// "Start with": on a quiet trigger the mark says the rest.
+    private var verb: String { quiet ? (title.split(separator: " ").first.map(String.init) ?? title) : title }
+
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: quiet ? 2 : 4) {
             if let picked {
                 let tool = picked.tool
                 Button { start(tool) } label: {
-                    HStack(spacing: 8) {
-                        AgentMark(tool: tool, size: 18)
-                        Text(busy.map { "Opening \($0.label)…" } ?? "\(title) \(tool.label)").lineLimit(1)
+                    HStack(spacing: quiet ? 6 : 8) {
+                        AgentMark(tool: tool, size: quiet ? 16 : 18)
+                        Text(busy.map { "Opening \($0.label)…" } ?? (quiet ? verb : "\(title) \(tool.label)")).lineLimit(1)
                         // Out of room, or nearly: said on the button, in words in its tooltip.
                         if usage.entries[tool]?.usage?.tight(at: Date()) == true {
                             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Theme.chart3)
                                 .accessibilityLabel("Little usage left")
                         }
                     }
-                    .font(.system(size: 14, weight: .medium))
-                    .padding(.leading, 10).padding(.trailing, 14)
-                    .frame(height: ButtonSize.panel.height)
+                    .font(font)
+                    .padding(.leading, quiet ? 8 : 10).padding(.trailing, quiet ? 10 : 14)
+                    .frame(height: height)
                 }
-                .buttonStyle(MenuTriggerButton(fill: fill))
+                .buttonStyle(MenuTriggerButton(fill: fill, edge: !quiet))
                 .disabled(busy != nil || !ready)
+                .accessibilityLabel("\(title) \(tool.label)")
                 .help([choice == .mostLeft ? "\(tool.label) has the most usage left: \(picked.reason)" : nil,
                        branch.map { "Opens \(tool.label) on a worktree of \($0), the brief filled in and not sent" } ?? "Linear gives no branch for this issue",
                        usage.entries[tool]?.usage.map { "\(tool.label): \($0.line(at: Date()))" }].compactMap { $0 }.joined(separator: "\n"))
-                chevron.frame(width: 30, height: ButtonSize.panel.height)
+                chevron.frame(width: quiet ? 24 : 30, height: height)
             } else {
                 HStack(spacing: 6) {
-                    Text(busy.map { "Opening \($0.label)…" } ?? "\(title) an agent").lineLimit(1)
+                    Text(busy.map { "Opening \($0.label)…" } ?? (quiet ? verb : "\(title) an agent")).lineLimit(1)
                     chevronGlyph
                 }
-                .font(.system(size: 14, weight: .medium))
-                .padding(.horizontal, 14)
-                .frame(height: ButtonSize.panel.height)
-                .modifier(Trigger(open: open, fill: fill, label: "\(title) a coding agent", hint: "Shows the agents") { set(!open) })
+                .font(font)
+                .padding(.horizontal, quiet ? 10 : 14)
+                .frame(height: height)
+                .modifier(Trigger(open: open, fill: fill, edge: !quiet, label: "\(title) a coding agent", hint: "Shows the agents") { set(!open) })
                 .disabled(busy != nil)
             }
         }
         .overlay(alignment: edge) {
             if open {
                 menu
-                    .offset(y: ButtonSize.panel.height + 6)
+                    .offset(y: height + 6)
                     .transition(Motion.pop.combined(with: .offset(y: Motion.reduced ? 0 : -4)))
             }
         }
@@ -158,7 +167,7 @@ struct AgentStartMenu: View {
     private var chevron: some View {
         chevronGlyph
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(Trigger(open: open, fill: fill, label: "\(title) another agent", hint: "Shows the other agents") { set(!open) })
+            .modifier(Trigger(open: open, fill: fill, edge: !quiet, label: "\(title) another agent", hint: "Shows the other agents") { set(!open) })
             .disabled(busy != nil)
             .help("Another agent, this time")
     }
@@ -167,12 +176,13 @@ struct AgentStartMenu: View {
     private struct Trigger: ViewModifier {
         let open: Bool
         let fill: Color
+        var edge = true
         let label: String
         let hint: String
         let action: () -> Void
         func body(content: Content) -> some View {
             Button(action: action) { content }
-                .buttonStyle(MenuTriggerButton(open: open, fill: fill))
+                .buttonStyle(MenuTriggerButton(open: open, fill: fill, edge: edge))
                 .keepsMenuOpen()
                 .accessibilityLabel(label)
                 .accessibilityHint(hint)

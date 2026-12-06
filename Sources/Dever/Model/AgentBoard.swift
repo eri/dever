@@ -28,12 +28,43 @@ enum AgentBoard {
         /// Nothing waits and nothing runs.
         var isQuiet: Bool { needsYou.isEmpty && toReview.isEmpty && working.isEmpty }
 
+        /// The board as one list, by what each line asks: the agents that wait, then the finished
+        /// work not opened yet, then the agents at work. What was already looked at is not in it.
+        var inbox: [Entry] {
+            needsYou.map { Entry(row: $0, standing: .needsYou) } + toReview.map { Entry(row: $0, standing: .toReview) }
+                + working.map { Entry(row: $0, standing: .working) }
+        }
+
         /// "1 needs you · 1 to review · 2 working", or "All quiet".
         var summary: String {
             let parts = [needsYou.isEmpty ? nil : "\(needsYou.count) \(needsYou.count == 1 ? "needs" : "need") you",
                          toReview.isEmpty ? nil : "\(toReview.count) to review",
                          working.isEmpty ? nil : "\(working.count) working"].compactMap { $0 }
             return parts.isEmpty ? "All quiet" : parts.joined(separator: " · ")
+        }
+    }
+
+    /// What a line of the board asks of the developer.
+    enum Standing: Equatable { case needsYou, toReview, working, recent }
+
+    struct Entry: Identifiable, Equatable {
+        var row: Row
+        var standing: Standing
+        var id: String { row.id }
+    }
+
+    /// A session's state in a word with its age, for a line that already shows the agent's mark:
+    /// "Waiting 3 min", "Finished 6 min ago", "Working 12 min". A working session that went quiet
+    /// is never drawn as current: "Last heard 14 min ago".
+    static func words(_ session: AgentSession, at now: Date) -> String {
+        switch session.state {
+        case .ready: return "Not started"
+        case .working:
+            return session.stale(at: now) ? "Last heard \(AgentSession.span(now.timeIntervalSince(session.heard))) ago"
+                                          : "Working \(AgentSession.span(now.timeIntervalSince(session.since)))"
+        case .waiting: return "Waiting \(AgentSession.span(now.timeIntervalSince(session.since)))"
+        case .finished: return "Finished \(AgentSession.span(now.timeIntervalSince(session.since))) ago"
+        case .ended: return "Closed"
         }
     }
 

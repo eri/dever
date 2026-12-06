@@ -61,6 +61,11 @@ extension View {
         modifier(RollingNumber(value: value))
     }
 
+    /// A slow breath for a mark of something at work right now: opacity only, still under Reduce Motion.
+    func breathes(_ on: Bool = true) -> some View {
+        modifier(Breath(on: on))
+    }
+
     /// A brief scale on press for custom-drawn buttons; off under Reduce Motion.
     func pressScale(_ pressed: Bool) -> some View {
         modifier(PressScale(pressed: pressed))
@@ -96,6 +101,19 @@ private struct RollingNumber<V: Equatable>: ViewModifier {
         content
             .contentTransition(reduceMotion ? .opacity : .numericText())
             .animation(Motion.ui, value: value)
+    }
+}
+
+private struct Breath: ViewModifier {
+    let on: Bool
+    @State private var low = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(on && !reduceMotion && low ? 0.35 : 1)
+            .animation(on && !reduceMotion ? .easeInOut(duration: 1.1).repeatForever(autoreverses: true) : nil, value: low)
+            .onAppear { low = true }
     }
 }
 

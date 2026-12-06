@@ -498,14 +498,18 @@ only as fresh as the last session that reported. Not verified: an agent in a rea
 `get_usage` and passing it on.
 
 What phase 5 built: an **Agents** screen in the rail (shown once an agent is followed or a session
-is heard; an amber dot when one waits). It is a triage, not an inventory (`Model/AgentBoard.swift`):
-**Needs you** (the agent waits: what it asks, and the page's one button, which opens the session where
-the answer is given), **To review** (the agent finished: the agent's own account in one sentence, never
-its last sentence; opening the row is what moves it on), **Working** (one line each), then **Recent**,
-folded. A session is tied to its issue by the branch; one on no followed issue is not listed, and one
-left on a project marked as done is only "recent". The header says the count of each and what is left
-of each agent's plan, with its age once it is old. When nothing waits and nothing runs, the board lists
-the issues **ready to start**, by Delivery's own rules, each with the "Start with" menu. The board
+is heard; an amber dot when one waits). It is a triage, not an inventory (`Model/AgentBoard.swift`),
+drawn as one list sorted by what each agent asks, without section titles: a line starts with the
+agent's mark, which carries the state as a badge (a question mark on amber, a check on green, a lime
+dot that breathes while it works), then the issue, the project and the state in a word with its age.
+First the agents that **need you** (the line also shows what the agent asks, and the page's one lime
+button, "Answer", which opens the session where the answer is given), then the work **to review**
+(the agent finished; opening the line is what moves it on, and its account is read on the issue's
+page), then the agents **working**, then **Recent**, folded. A session is tied to its issue by the
+branch; one on no followed issue is not listed, and one left on a project marked as done is only
+"recent". The header shows what is left of each agent's plan as a ring around its mark with the
+figure, and its age once it is old. When nothing waits and nothing runs, the same list holds
+the issues **ready to start**, by Delivery's own rules, each with a quiet "Start" trigger of the "Start with" menu. The board
 answers nothing in the agent's place.
 
 **The worktrees Dever made** (the folders beside each known clone, read with git) are listed in

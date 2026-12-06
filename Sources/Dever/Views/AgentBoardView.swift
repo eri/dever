@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// The agents' board, as a triage: the agent that waits for an answer, then the finished work not
-/// opened yet, then the agents at work on one line each, then what was already looked at, folded.
-/// Only sessions on an issue of a followed project. When all is quiet, the issues ready to start.
+/// The agents' board, as one list sorted by what each agent asks: the agent that waits for an
+/// answer, then the finished work not opened yet, then the agents at work; what was already looked
+/// at is folded under it. A line starts with the agent's mark, which carries the state as a badge,
+/// and says that state once, in a word with its age. Only sessions on an issue of a followed
+/// project. When all is quiet, the issues ready to start, in the same lines.
 /// The board answers nothing in the agent's place: it opens the session in its tool.
 struct AgentBoardView: View {
     @EnvironmentObject var app: AppState
@@ -53,20 +55,12 @@ struct AgentBoardView: View {
                     if !followed && triage.isQuiet && triage.recent.isEmpty {
                         unfollowed
                     } else {
-                        if !triage.needsYou.isEmpty {
-                            section("Needs you", symbol: "questionmark.bubble") {
-                                rows(triage.needsYou) { needsRow($0, now: now) }
+                        let inbox = triage.inbox
+                        if !inbox.isEmpty {
+                            list(inbox) { entry in
+                                if entry.standing == .needsYou { needsRow(entry.row, now: now) } else { openRow(entry, now: now) }
                             }
-                        }
-                        if !triage.toReview.isEmpty {
-                            section("To review", symbol: "checklist") {
-                                rows(triage.toReview) { reviewRow($0, now: now) }
-                            }
-                        }
-                        if !triage.working.isEmpty {
-                            section("Working", symbol: "circle.dotted") {
-                                rows(triage.working) { compactRow($0, now: now) }
-                            }
+                            .padding(.top, 16)
                         }
                         if triage.isQuiet { quiet }
                         if !triage.recent.isEmpty { recent(triage.recent, now: now) }
@@ -94,13 +88,13 @@ struct AgentBoardView: View {
 
     // MARK: Head
 
+    /// The title, and what is left of each agent's plan. The count of each kind of line is said
+    /// by the lines themselves; it stays in the title's accessible value.
     private func head(_ triage: AgentBoard.Triage, now: Date) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Agents").font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Soot.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text(triage.summary).font(.system(size: 13)).foregroundStyle(Soot.muted)
-            }
+        HStack(alignment: .center, spacing: 16) {
+            Text("Agents").font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Soot.ink)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(triage.summary)
             Spacer(minLength: 16)
             HStack(spacing: 16) {
                 ForEach(AgentTool.allCases) { tool in
@@ -108,26 +102,30 @@ struct AgentBoardView: View {
                 }
             }
         }
-        .padding(.bottom, 8)
     }
 
-    /// What is left of an agent's plan, quietly: its mark, a thin bar, the figure with its age once
-    /// it is old. Nothing while the reading says nothing (no window, or every window reset since).
+    /// What is left of an agent's plan: its mark in a ring that empties, the figure beside it, with
+    /// its age once it is old. Nothing while the reading says nothing (no window, or every window
+    /// reset since). The windows and their reset times are in the tip.
     @ViewBuilder private func gauge(_ tool: AgentTool, _ reading: AgentUsage, now: Date) -> some View {
         if !reading.lapsed(at: now), reading.limitReached || reading.live(at: now).first != nil {
             let left = reading.limitReached ? 0 : reading.live(at: now).first?.leftPercent ?? 0
             let tight = reading.tight(at: now)
             let seconds = now.timeIntervalSince(reading.readAt)
             let age = seconds > AgentUsage.fresh ? " · \(AgentSession.span(seconds)) ago" : ""
-            HStack(spacing: 6) {
-                AgentMark(tool: tool, size: 14)
-                Capsule().fill(Soot.line).frame(width: 44, height: 4)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(tight ? Theme.chart3 : Soot.muted).frame(width: max(2, 44 * CGFloat(left) / 100), height: 4)
-                    }
-                    .accessibilityHidden(true)
-                Text(reading.limitReached ? "Limit reached\(age)" : "\(left)% left\(age)")
-                    .font(.system(size: 12)).foregroundStyle(tight ? Soot.ink : Soot.muted).lineLimit(1)
+            HStack(spacing: 7) {
+                ZStack {
+                    Circle().stroke(Soot.line, lineWidth: 2)
+                    Circle().trim(from: 0, to: CGFloat(left) / 100)
+                        .stroke(tight ? Theme.chart3 : Soot.muted, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .motion(Motion.ui, value: left)
+                    AgentMark(tool: tool, size: 14)
+                }
+                .frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+                Text(verbatim: "\(left)%\(age)").font(.system(size: 12, weight: tight ? .medium : .regular)).monospacedDigit()
+                    .foregroundStyle(tight ? Soot.ink : Soot.muted).lineLimit(1)
             }
             .sootTip(tool.label, detail: reading.line(at: now))
             .accessibilityElement(children: .ignore)
@@ -135,189 +133,162 @@ struct AgentBoardView: View {
         }
     }
 
-    // MARK: Sections
+    // MARK: Lines
 
-    private func section<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 12, weight: .medium)).accessibilityHidden(true)
-                Text(title).font(.system(size: 12, weight: .semibold))
-            }
-            .foregroundStyle(Soot.muted)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            content()
-        }
-        .padding(.top, 20)
-    }
-
-    private func rows<Content: View>(_ list: [AgentBoard.Row], @ViewBuilder row: @escaping (AgentBoard.Row) -> Content) -> some View {
+    /// One panel of lines, a hairline between two, starting where the text starts. The panel's
+    /// corner is the hovered line's corner plus what separates them.
+    private func list<Item: Identifiable, Content: View>(_ items: [Item], raised: Item.ID? = nil,
+                                                          @ViewBuilder line: @escaping (Item) -> Content) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(list.enumerated()), id: \.element.id) { index, item in
-                row(item)
-                if index < list.count - 1 { Rectangle().fill(Soot.line).frame(height: 1) }
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                line(item).zIndex(raised == item.id ? 1 : 0)
+                if index < items.count - 1 { Rectangle().fill(Soot.line).frame(height: 1).padding(.leading, 40) }
             }
         }
-        .padding(.horizontal, 16)
-        .background(Soot.surface, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 14).padding(.vertical, 4)
+        .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    /// The agent's mark, its name and the project: under a row that says more than one line.
-    private func meta(_ row: AgentBoard.Row) -> some View {
-        HStack(spacing: 6) {
-            AgentMark(tool: row.session.tool, size: 14)
-            Text(verbatim: "\(row.session.tool.label) · \(row.project.name)").font(.system(size: 12)).foregroundStyle(Soot.muted).lineLimit(1)
+    private func title(_ issue: LinearIssue, weight: Font.Weight, ink: Color = Soot.ink) -> some View {
+        HStack(spacing: 8) {
+            Text(MarkdownTheme.inline(issue.title, size: 14)).font(.system(size: 14, weight: weight))
+                .foregroundStyle(ink).lineLimit(1)
+            IDPill(text: issue.identifier)
         }
     }
 
-    /// The agent waits: what it asks, in full ink, and the one button of the page, which opens its
-    /// session where the answer is given.
+    /// The project, then the state in a word with its age; a wait is the one that takes a colour.
+    private func meta(_ row: AgentBoard.Row, _ standing: AgentBoard.Standing, now: Date) -> some View {
+        let waits = standing == .needsYou
+        return (Text(verbatim: "\(row.project.name) · ").foregroundStyle(Soot.muted)
+                + Text(AgentBoard.words(row.session, at: now)).fontWeight(waits ? .medium : .regular)
+                    .foregroundStyle(waits ? Theme.pillWarning.ink : Soot.muted))
+            .font(.system(size: 12)).monospacedDigit().lineLimit(1)
+            .layoutPriority(1)
+    }
+
+    private func spoken(_ row: AgentBoard.Row, now: Date) -> String {
+        "\(row.issue.identifier), \(row.issue.title): \(row.session.tool.label), \(AgentBoard.words(row.session, at: now)), \(row.project.name)"
+    }
+
+    /// The agent waits: what it asks, in full ink, and the one lime button of the page, which
+    /// opens its session where the answer is given.
     private func needsRow(_ row: AgentBoard.Row, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                NavigationLink(value: IssueRoute(project: row.project, issue: row.issue)) {
-                    HStack(spacing: 8) {
-                        IDPill(text: row.issue.identifier)
-                        Text(MarkdownTheme.inline(row.issue.title, size: 14)).font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Soot.ink).lineLimit(1)
+        HStack(alignment: .top, spacing: 12) {
+            AgentBadge(session: row.session, standing: .needsYou, now: now)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    NavigationLink(value: IssueRoute(project: row.project, issue: row.issue)) {
+                        title(row.issue, weight: .semibold)
                     }
+                    .buttonStyle(TertiaryButton(tint: .ink, lift: Soot.ground, font: .system(size: 14, weight: .semibold), height: 28))
+                    .padding(.horizontal, -8)
+                    .accessibilityLabel(spoken(row, now: now))
+                    .accessibilityHint("Opens the issue")
+                    Spacer(minLength: 8)
+                    meta(row, .needsYou, now: now).accessibilityHidden(true)
                 }
-                .buttonStyle(TertiaryButton(tint: .ink, lift: Soot.ground, font: .system(size: 14, weight: .semibold), height: 26))
-                .padding(.horizontal, -6)
-                .accessibilityHint("Opens the issue")
-                Spacer(minLength: 8)
-                Pill(text: "Waiting \(AgentSession.span(now.timeIntervalSince(row.session.since)))", tone: .warning)
-            }
-            if let sentence = row.session.sentence {
-                Text(verbatim: sentence).font(.system(size: 13)).foregroundStyle(Soot.ink)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 12) {
-                meta(row)
-                Spacer(minLength: 12)
-                if let link = row.session.link {
-                    Link(destination: link) {
-                        HStack(spacing: 5) {
-                            Text("Answer in \(row.session.tool.label)")
-                            Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
-                        }
+                HStack(alignment: .center, spacing: 16) {
+                    if let sentence = row.session.sentence {
+                        Text(verbatim: sentence).font(.system(size: 13)).foregroundStyle(Soot.ink).lineSpacing(2)
+                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(PrimaryButton())
-                    .accessibilityHint("Opens outside Dever")
+                    Spacer(minLength: 0)
+                    if let link = row.session.link {
+                        Link(destination: link) {
+                            HStack(spacing: 5) {
+                                Text("Answer")
+                                Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
+                            }
+                        }
+                        .buttonStyle(PrimaryButton())
+                        .accessibilityLabel("Answer in \(row.session.tool.label)")
+                        .accessibilityHint("Opens outside Dever")
+                    }
                 }
             }
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
     }
 
-    /// The agent finished: the whole row opens the issue, where its account is read and applied.
-    /// Opening it is what takes the row out of "To review".
-    private func reviewRow(_ row: AgentBoard.Row, now: Date) -> some View {
-        NavigationLink(value: IssueRoute(project: row.project, issue: row.issue)) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    IDPill(text: row.issue.identifier)
-                    Text(MarkdownTheme.inline(row.issue.title, size: 14)).font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Soot.ink).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(row.session.words(at: now)).font(.system(size: 12)).foregroundStyle(Soot.muted).lineLimit(1)
+    /// A line that opens its issue as a whole: finished work (opening it is what takes it out of
+    /// the list), an agent at work, or a session already looked at.
+    private func openRow(_ entry: AgentBoard.Entry, now: Date) -> some View {
+        let row = entry.row, review = entry.standing == .toReview
+        return NavigationLink(value: IssueRoute(project: row.project, issue: row.issue)) {
+            HStack(spacing: 12) {
+                AgentBadge(session: row.session, standing: entry.standing, now: now)
+                title(row.issue, weight: review ? .semibold : .regular, ink: entry.standing == .recent ? Soot.muted : Soot.ink)
+                Spacer(minLength: 8)
+                meta(row, entry.standing, now: now)
+                if review {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Soot.muted)
                         .accessibilityHidden(true)
                 }
-                // The agent's own account, never its last sentence: without one, the line stays short.
-                if let summary = proposals.proposal(for: row.issue.identifier)?.summary {
-                    Text(verbatim: summary).font(.system(size: 13)).foregroundStyle(Soot.ink.opacity(0.85))
-                        .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                }
-                meta(row)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 12).padding(.horizontal, 8)
-        }
-        .buttonStyle(RowButton(lift: .ground, radius: 8))
-        .padding(.horizontal, -8).padding(.vertical, 2)
-        .simultaneousGesture(TapGesture().onEnded { proposals.markOpened(row.session.id) })
-        .accessibilityHint("Opens the issue")
-    }
-
-    /// One line: the issue, the agent's mark, the project and the state with its age.
-    private func compactRow(_ row: AgentBoard.Row, now: Date) -> some View {
-        NavigationLink(value: IssueRoute(project: row.project, issue: row.issue)) {
-            HStack(spacing: 8) {
-                IDPill(text: row.issue.identifier)
-                Text(MarkdownTheme.inline(row.issue.title, size: 14)).font(.system(size: 14))
-                    .foregroundStyle(Soot.ink).lineLimit(1)
-                Spacer(minLength: 8)
-                AgentMark(tool: row.session.tool, size: 14)
-                Text(verbatim: "\(row.project.name) · \(row.session.words(at: now))")
-                    .font(.system(size: 12)).foregroundStyle(Soot.muted).lineLimit(1)
-            }
             .padding(.vertical, 10).padding(.horizontal, 8)
         }
         .buttonStyle(RowButton(lift: .ground, radius: 8))
         .padding(.horizontal, -8).padding(.vertical, 2)
-        .accessibilityLabel("\(row.issue.identifier), \(row.issue.title): \(row.session.tool.label), \(row.session.words(at: now))")
+        .simultaneousGesture(TapGesture().onEnded { if review { proposals.markOpened(row.session.id) } })
+        .accessibilityLabel(spoken(row, now: now))
         .accessibilityHint("Opens the issue")
     }
 
-    private func recent(_ list: [AgentBoard.Row], now: Date) -> some View {
+    private func recent(_ rows: [AgentBoard.Row], now: Date) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { Motion.run(Motion.ui, fade: true) { showsRecent.toggle() } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                         .rotationEffect(.degrees(showsRecent ? 90 : 0)).accessibilityHidden(true)
-                    Text("Recent · \(list.count)")
+                    Text("Recent · \(rows.count)").monospacedDigit()
                 }
             }
             .buttonStyle(TertiaryButton(tint: .muted, lift: Soot.surface, font: .system(size: 13, weight: .medium)))
             .padding(.leading, -8)
-            .accessibilityLabel("Recent, \(list.count) \(list.count == 1 ? "session" : "sessions")")
+            .accessibilityLabel("Recent, \(rows.count) \(rows.count == 1 ? "session" : "sessions")")
             .accessibilityValue(showsRecent ? "Expanded" : "Collapsed")
-            if showsRecent { rows(list) { compactRow($0, now: now) } }
+            if showsRecent {
+                list(rows.map { AgentBoard.Entry(row: $0, standing: .recent) }) { openRow($0, now: now) }
+            }
         }
-        .padding(.top, 20)
+        .padding(.top, 16)
     }
 
     // MARK: Quiet
 
-    /// Nothing waits and nothing runs: the issues an agent can be started on, or one quiet line.
+    /// Nothing waits and nothing runs: the issues an agent can be started on, as lines of the same
+    /// list with an empty place where the agent's mark will be, or one quiet line.
     @ViewBuilder private var quiet: some View {
-        let list = startable
-        if list.isEmpty {
+        let ready = startable
+        if ready.isEmpty {
             QuietEmpty(symbol: "moon.zzz", text: "No session open right now")
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Soot.surface, in: RoundedRectangle(cornerRadius: 12))
-                .padding(.top, 20)
+                .background(Soot.surface, in: RoundedRectangle(cornerRadius: 14))
+                .padding(.top, 16)
         } else {
-            section("Ready to start", symbol: "play") {
-                VStack(spacing: 0) {
-                    ForEach(Array(list.enumerated()), id: \.element.id) { index, item in
-                        HStack(spacing: 12) {
-                            NavigationLink(value: IssueRoute(project: item.project, issue: item.issue)) {
-                                HStack(spacing: 8) {
-                                    IDPill(text: item.issue.identifier)
-                                    Text(MarkdownTheme.inline(item.issue.title, size: 14)).font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(Soot.ink).lineLimit(1)
-                                }
-                            }
-                            .buttonStyle(TertiaryButton(tint: .ink, lift: Soot.ground, font: .system(size: 14, weight: .medium), height: 26))
-                            .padding(.horizontal, -6)
-                            .accessibilityHint("Opens the issue")
-                            Spacer(minLength: 8)
-                            Text(verbatim: item.project.name).font(.system(size: 12)).foregroundStyle(Soot.muted).lineLimit(1)
-                            AgentStartMenu(project: item.project, issue: item.issue, fill: Soot.ground,
-                                           open: Binding(get: { menu == item.id }, set: { menu = $0 ? item.id : nil }),
-                                           started: { tool, _ in started(item, with: tool) },
-                                           failed: { note = ($0, true) })
-                        }
-                        .frame(minHeight: 52)
-                        .zIndex(menu == item.id ? 1 : 0)
-                        if index < list.count - 1 { Rectangle().fill(Soot.line).frame(height: 1) }
+            list(ready, raised: menu) { item in
+                HStack(spacing: 12) {
+                    Circle().strokeBorder(Soot.edge, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                        .frame(width: 28, height: 28).accessibilityHidden(true)
+                    NavigationLink(value: IssueRoute(project: item.project, issue: item.issue)) {
+                        title(item.issue, weight: .medium)
                     }
+                    .buttonStyle(TertiaryButton(tint: .ink, lift: Soot.ground, font: .system(size: 14, weight: .medium), height: 28))
+                    .padding(.horizontal, -8)
+                    .accessibilityLabel("\(item.issue.identifier), \(item.issue.title): ready to start, \(item.project.name)")
+                    .accessibilityHint("Opens the issue")
+                    Spacer(minLength: 8)
+                    Text(verbatim: item.project.name).font(.system(size: 12)).foregroundStyle(Soot.muted).lineLimit(1)
+                    AgentStartMenu(project: item.project, issue: item.issue, fill: Soot.ground, quiet: true,
+                                   open: Binding(get: { menu == item.id }, set: { menu = $0 ? item.id : nil }),
+                                   started: { tool, _ in started(item, with: tool) },
+                                   failed: { note = ($0, true) })
                 }
-                .padding(.horizontal, 16)
-                .background(Soot.surface, in: RoundedRectangle(cornerRadius: 12))
+                .frame(minHeight: 52)
             }
+            .padding(.top, 16)
             .zIndex(menu == nil ? 0 : 1)
         }
     }
@@ -374,5 +345,50 @@ struct AgentBoardView: View {
                 note = ("\(opened), but not moved in Linear: \(error.localizedDescription)", true)
             }
         }
+    }
+}
+
+/// An agent's mark with its state at its corner, never by colour alone: a question mark on amber
+/// while it waits, a check on green once it finished, a lime dot that breathes while it works
+/// (muted and still once it went quiet), a hollow one before it started. Nothing on a line
+/// already looked at. The corner is cut out of the mark, so the badge sits on whatever is behind.
+private struct AgentBadge: View {
+    let session: AgentSession
+    let standing: AgentBoard.Standing
+    let now: Date
+
+    var body: some View {
+        if standing == .recent {
+            AgentMark(tool: session.tool, size: 28).opacity(0.6)
+        } else {
+            AgentMark(tool: session.tool, size: 28)
+                .mask {
+                    Path { path in
+                        path.addRect(CGRect(x: 0, y: 0, width: 28, height: 28))
+                        path.addEllipse(in: CGRect(x: 15, y: 15, width: 18, height: 18))
+                    }
+                    .fill(style: FillStyle(eoFill: true))
+                }
+                .overlay(alignment: .bottomTrailing) { badge.frame(width: 14, height: 14).offset(x: 3, y: 3) }
+        }
+    }
+
+    @ViewBuilder private var badge: some View {
+        switch standing {
+        case .needsYou: glyph("questionmark", on: Theme.chart3)
+        case .toReview: glyph("checkmark", on: Theme.positive)
+        case .working, .recent:
+            if session.state == .ready {
+                Circle().strokeBorder(Soot.muted, lineWidth: 1.5).frame(width: 9, height: 9)
+            } else {
+                let live = !session.stale(at: now)
+                Circle().fill(live ? Soot.lime : Soot.muted).frame(width: 9, height: 9).breathes(live)
+            }
+        }
+    }
+
+    private func glyph(_ symbol: String, on fill: Color) -> some View {
+        Circle().fill(fill)
+            .overlay(Image(systemName: symbol).font(.system(size: 8, weight: .heavy)).foregroundStyle(Soot.surface))
     }
 }

@@ -37,6 +37,9 @@ final class AgentBoardTests: XCTestCase {
         XCTAssertEqual(Set(triage.recent.map(\.id)), ["opened", "closed", "left"])
         XCTAssertEqual(triage.summary, "1 needs you · 1 to review · 2 working")
         XCTAssertFalse(triage.isQuiet)
+        // One list, by what each line asks; what was already looked at is not in it.
+        XCTAssertEqual(triage.inbox.map(\.id), ["waits", "finished", "working", "ready"])
+        XCTAssertEqual(triage.inbox.map(\.standing), [.needsYou, .toReview, .working, .working])
         // The rail's dot counts what the board lists, not a session elsewhere.
         XCTAssertEqual(AgentBoard.waiting(sessions: sessions, projects: [web, api]) { issues[$0.id] ?? [] }, 1)
 
@@ -44,7 +47,25 @@ final class AgentBoardTests: XCTestCase {
                                       projects: [web, api], seen: ["opened"]) { issues[$0.id] ?? [] }
         XCTAssertTrue(quiet.isQuiet)
         XCTAssertEqual(quiet.summary, "All quiet")
+        XCTAssertTrue(quiet.inbox.isEmpty)
         XCTAssertEqual(quiet.recent.map(\.id), ["opened"])
+    }
+
+    func testALineSaysItsStateOnceWithItsAge() {
+        var waits = session("w", .waiting, branch: "a")
+        waits.since = now.addingTimeInterval(-180)
+        XCTAssertEqual(AgentBoard.words(waits, at: now), "Waiting 3 min")
+        var done = session("f", .finished, branch: "a")
+        done.since = now.addingTimeInterval(-360)
+        XCTAssertEqual(AgentBoard.words(done, at: now), "Finished 6 min ago")
+        var works = session("k", .working, branch: "a")
+        works.since = now.addingTimeInterval(-720)
+        XCTAssertEqual(AgentBoard.words(works, at: now), "Working 12 min")
+        // A working session that went quiet is not drawn as current.
+        works.heard = now.addingTimeInterval(-840)
+        XCTAssertEqual(AgentBoard.words(works, at: now), "Last heard 14 min ago")
+        XCTAssertEqual(AgentBoard.words(session("r", .ready, branch: "a"), at: now), "Not started")
+        XCTAssertEqual(AgentBoard.words(session("e", .ended, branch: "a"), at: now), "Closed")
     }
 
     func testTheOneWaitingTheLongestLeads() {
