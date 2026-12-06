@@ -119,6 +119,9 @@ final class ProposalStore: ObservableObject {
     @Published private(set) var ticked: [String: Set<String>] = [:]
     /// Sessions whose finished turn the developer has looked at.
     @Published private(set) var reviewed: Set<String> = []
+    /// Finished sessions whose line the developer opened from the agents' board: off its "To
+    /// review" list, while the issue's own page still shows the agent's work.
+    @Published private(set) var opened: Set<String> = []
 
     init() {
         // Captures and Canary: the finished demo issue carries a proposal.
@@ -167,4 +170,6 @@ final class ProposalStore: ObservableObject {
     func isTicked(_ criterion: String, of identifier: String) -> Bool { ticked[Self.key(identifier)]?.contains(criterion) == true }
 
     func markReviewed(_ session: String) { reviewed.insert(session) }
+
+    func markOpened(_ session: String) { opened.insert(session) }
 }

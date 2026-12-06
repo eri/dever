@@ -273,7 +273,7 @@ Refresh every. "Volatile" is the cadence while something is in flight.
 | What a coding agent is told when it asks (`get_issue`, `get_pull_requests`) | the stores' own: the issue's project is read again when older than 5 min, pull requests are said as last read, with their age | | the agent's call | no request of its own for pull requests; the issue detail as the issue page reads it |
 | The Slack thread of an issue, for an agent (`get_thread`) | read when asked, not kept | | the agent's call | one `conversations.replies`, at most 100 messages |
 | An agent's proposal for an issue (its account, a suggested state, a suggested reply), the criteria ticked, the sessions marked reviewed | none: left by the agent's call, never fetched | | the agent's call; Apply, Send, Dismiss | no request: local, memory only (`ProposalStore`), gone when Dever quits |
-| The worktrees Dever made for agents (branch, uncommitted work) | read on opening the agents' board and after a removal | | opening the board; Remove | no request: git, locally, two short commands per worktree. "Merged" is `GitHubStore`'s merged pull requests as last read |
+| The worktrees Dever made for agents (branch, uncommitted work) | read on opening Settings › Agents and after a removal | | opening the section; Remove | no request: git, locally, two short commands per worktree. "Merged" is `GitHubStore`'s merged pull requests as last read |
 | A coding agent's session on an issue's branch (working, waiting for the user, finished; the agent's last sentence) | none: pushed by the agent's hooks, never fetched | | each hook call | no request: local, memory only (`AgentStore`), empty after a relaunch until the session speaks again. A "working" not heard for 10 min is drawn as old ("last heard 14 min ago"), never as current |
 | A coding agent's plan usage (what is left of its windows, as the tool reports it; Codex read by Dever, Claude Code passed on by its agent through `report_usage`) | 5 min, while the "Start with" control, its menu or Settings › Agents is on screen; never in the background | | a start made from Dever (the next opening reads again); the menu opening | no request by Dever: the tool's own binary is run for one question (about 2 s, one child process) and makes its own call; memory only (`AgentUsageStore`). Past 5 min the value says its age; once its windows have reset it is no longer said |
 | Project lead, team, target date, and the Linear project's own status (In Progress, Completed…) | 15 min | | "Mark as done" and "Reopen" (the status, local, at once); the confirmation opening (read then, whatever its age) | one small query; the status rides on the facts query, no request more |
@@ -360,9 +360,17 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 | --- | --- | --- | --- |
 | Stay on the board | The sessions' states | Not offered | Pushed by the agents' hooks, in place; ages tick without a request |
 | Open an issue from a row and come back | That issue | Not offered | The issue page's own rules; the board is derived from the stores |
-| "Open session" | Nothing Dever displays from a service | Not offered | Nothing to mark dirty |
+| Open the board | The active projects' issues | Not offered | Their issues are read if older than five minutes (the list the project page holds, one copy): the board ties a session to its issue and, when all is quiet, lists the issues ready to start by Delivery's rules. Rows stay while it reads; no skeleton, the board is derived. The agents' usage is read within its own budget |
+| "Answer in …" on a waiting agent | Nothing Dever displays from a service | Not offered | Nothing to mark dirty; the agent's next hook moves the row |
+| Open a "To review" row | That session's place on the board | Not offered | The row moves to "Recent" at once (memory only); the issue page still shows the agent's account |
+| "Start with …" on a quiet board | The issue's state in Linear | Not offered | Optimistic: the issue moves to the team's first started state, as a start from Delivery; put back if Linear refuses, said under the list. Invalidates the Delivery panel and the Overview through `IssueStore` |
+
+### Settings › Agents: worktrees
+
+| Exit or action | May have changed | Today | Target |
+| --- | --- | --- | --- |
+| Open the section | The worktrees beside the clones | Not offered | Read from git on opening; with worktrees and done projects, the done projects' issues are read once (an hour apart at most), to know which branches were theirs: such a worktree, with nothing uncommitted, is a leftover that can go |
 | Remove a worktree | A local folder; nothing remote | Not offered | The list is read again from git after the removal; a refusal is said under the list |
-| Open the board with worktrees and done projects | Nothing | Not offered | The done projects' issues are read once (an hour apart at most), to know which branches were theirs: such a worktree, with nothing uncommitted, is a leftover that can go |
 
 ### Slack room and thread
 

@@ -280,14 +280,14 @@ question asked (waiting for you), turn finished (finished, with the last sentenc
 
 - **Tied to an issue** by the launch record; for a session started outside Dever, by the branch checked
   out in the hook's `cwd`, with the matching `PullRequestMatching` already does. A session on no known
-  branch appears on the board only, under its folder name.
+  branch is not listed.
 - **States**: Working · Waiting for you · Finished · Ended. A state carries its age, like CI. A
   "working" that has sent nothing for ten minutes is drawn as old ("last heard 14 min ago"), never as
   current: Dever only knows what the last hook said, and a killed terminal sends no SessionEnd.
 - **Where**: a line on the issue page and on its Delivery row with **Open session** (`codex://threads/<id>`
   for Codex; for Claude Code, bringing its app forward, or better if phase 0 finds it). In the Delivery
   ranking, "waiting for you" sits with the actionable situations at the top and "working" moves the
-  issue out of "Start here" (it is started). The board lists every session, grouped by project.
+  issue out of "Start here" (it is started). The board lists the sessions on followed issues, by what they ask.
 - **Not Dever's data to fetch**: nothing is polled. The store is fed by events, lives in memory, and is
   empty after a relaunch until the next event of each session.
 
@@ -498,15 +498,22 @@ only as fresh as the last session that reported. Not verified: an agent in a rea
 `get_usage` and passing it on.
 
 What phase 5 built: an **Agents** screen in the rail (shown once an agent is followed or a session
-is heard; an amber dot when one waits). `Model/AgentBoard.swift` groups the open sessions by project,
-tied to their issue by the branch, what waits first, then finished, working, open; sessions on no
-known issue's branch come last under "Other folders" with their folder and branch. A row opens the
-issue; its line opens the session. The board starts and steers nothing.
+is heard; an amber dot when one waits). It is a triage, not an inventory (`Model/AgentBoard.swift`):
+**Needs you** (the agent waits: what it asks, and the page's one button, which opens the session where
+the answer is given), **To review** (the agent finished: the agent's own account in one sentence, never
+its last sentence; opening the row is what moves it on), **Working** (one line each), then **Recent**,
+folded. A session is tied to its issue by the branch; one on no followed issue is not listed, and one
+left on a project marked as done is only "recent". The header says the count of each and what is left
+of each agent's plan, with its age once it is old. When nothing waits and nothing runs, the board lists
+the issues **ready to start**, by Delivery's own rules, each with the "Start with" menu. The board
+answers nothing in the agent's place.
 
-Under the sessions, **the worktrees Dever made** (the folders beside each known clone, read with git).
-One can be removed when its pull request is merged (as GitHub was last read), nothing uncommitted is
-left in it and no session is open in it; otherwise the row says why not. Removing is `git worktree
-remove` without force, so git itself refuses a worktree that holds work; the branch stays.
+**The worktrees Dever made** (the folders beside each known clone, read with git) are listed in
+Settings › Agents, not on the board. One can be removed when its pull request is merged (as GitHub was
+last read) or its project is marked as done, nothing uncommitted is left in it and no session is open in
+it; otherwise the row says why not. Removing is `git worktree remove` without force, so git itself
+refuses a worktree that holds work; the branch stays. Not built: proposing the removal at the moment
+the pull request merges or the project is marked as done.
 
 Phases 1 and 2 can swap: 2 first gives the clearer development phase sooner, with sessions tied to
 issues by branch alone; 1 first gives the launch record that makes the tie exact.

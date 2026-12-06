@@ -14,23 +14,71 @@ final class AgentBoardTests: XCTestCase {
                     attachments: nil, priority: nil, dueDate: nil, labels: nil, archivedAt: nil)
     }
 
-    func testSessionsAreGroupedByProjectWithWhatWaitsFirst() {
-        let web = Project(name: "Web"), api = Project(name: "API"), quiet = Project(name: "Quiet")
+    func testTheBoardSortsSessionsByWhatIsAskedOfTheDeveloper() {
+        let web = Project(name: "Web"), api = Project(name: "API")
+        var old = Project(name: "Old")
+        old.doneAt = now
         let issues: [UUID: [LinearIssue]] = [web.id: [issue(1, branch: "sam/eng-1"), issue(2, branch: "sam/eng-2")],
-                                             api.id: [issue(3, branch: "sam/eng-3")]]
-        let sessions = [session("a", .working, branch: "sam/eng-1", heard: 50), session("b", .waiting, branch: "Sam/ENG-2"),
-                        session("c", .finished, branch: "sam/eng-3"), session("d", .working, branch: "spike"),
-                        session("e", .ended, branch: "sam/eng-1"), session("f", .ready, branch: nil), session("g", .finished, branch: "sam/eng-1", heard: 10)]
-        let groups = AgentBoard.groups(sessions: sessions, projects: [web, api, quiet]) { issues[$0.id] ?? [] }
-        XCTAssertEqual(groups.map { $0.project?.name ?? "other" }, ["Web", "API", "other"])
-        // Waiting, then finished, then working; a closed session is not listed.
-        XCTAssertEqual(groups[0].rows.map(\.session.id), ["b", "g", "a"])
-        XCTAssertEqual(groups[0].rows.map { $0.issue?.identifier }, ["ENG-2", "ENG-1", "ENG-1"])
-        XCTAssertEqual(groups[1].rows.map(\.session.id), ["c"])
-        XCTAssertEqual(groups[2].rows.map(\.session.id), ["d", "f"])
-        XCTAssertNil(groups[2].rows[0].issue)
-        XCTAssertEqual(AgentBoard.waiting(sessions), 1)
-        XCTAssertTrue(AgentBoard.groups(sessions: [session("e", .ended, branch: "x")], projects: [web]) { _ in [] }.isEmpty)
+                                             api.id: [issue(3, branch: "sam/eng-3"), issue(4, branch: "sam/eng-4")],
+                                             old.id: [issue(9, branch: "sam/eng-9")]]
+        let sessions = [session("working", .working, branch: "sam/eng-1", heard: 50), session("waits", .waiting, branch: "Sam/ENG-2"),
+                        session("finished", .finished, branch: "sam/eng-3"), session("opened", .finished, branch: "sam/eng-4"),
+                        // On no followed issue: not Dever's to show.
+                        session("spike", .waiting, branch: "spike"), session("none", .ready, branch: nil),
+                        session("closed", .ended, branch: "sam/eng-1"), session("ready", .ready, branch: "sam/eng-1", heard: 10),
+                        // Left on a project marked as done: it asks nothing any more.
+                        session("left", .waiting, branch: "sam/eng-9")]
+        let triage = AgentBoard.triage(sessions: sessions, projects: [web, api, old], seen: ["opened"]) { issues[$0.id] ?? [] }
+        XCTAssertEqual(triage.needsYou.map(\.id), ["waits"])
+        XCTAssertEqual(triage.needsYou.first?.issue.identifier, "ENG-2")
+        XCTAssertEqual(triage.needsYou.first?.project.name, "Web")
+        XCTAssertEqual(triage.toReview.map(\.id), ["finished"])
+        XCTAssertEqual(triage.working.map(\.id), ["working", "ready"])
+        XCTAssertEqual(Set(triage.recent.map(\.id)), ["opened", "closed", "left"])
+        XCTAssertEqual(triage.summary, "1 needs you · 1 to review · 2 working")
+        XCTAssertFalse(triage.isQuiet)
+        // The rail's dot counts what the board lists, not a session elsewhere.
+        XCTAssertEqual(AgentBoard.waiting(sessions: sessions, projects: [web, api]) { issues[$0.id] ?? [] }, 1)
+
+        let quiet = AgentBoard.triage(sessions: [session("opened", .finished, branch: "sam/eng-4"), session("spike", .working, branch: "spike")],
+                                      projects: [web, api], seen: ["opened"]) { issues[$0.id] ?? [] }
+        XCTAssertTrue(quiet.isQuiet)
+        XCTAssertEqual(quiet.summary, "All quiet")
+        XCTAssertEqual(quiet.recent.map(\.id), ["opened"])
+    }
+
+    func testTheOneWaitingTheLongestLeads() {
+        let web = Project(name: "Web")
+        let issues = [issue(1, branch: "a"), issue(2, branch: "b")]
+        var early = session("early", .waiting, branch: "a"), late = session("late", .waiting, branch: "b")
+        early.since = now.addingTimeInterval(-600)
+        late.since = now.addingTimeInterval(-60)
+        let triage = AgentBoard.triage(sessions: [late, early], projects: [web], seen: []) { _ in issues }
+        XCTAssertEqual(triage.needsYou.map(\.id), ["early", "late"])
+        XCTAssertEqual(triage.summary, "2 need you")
+    }
+
+    func testAQuietBoardOffersTheIssuesNotBegunByDeliverysRules() {
+        func todo(_ n: Int, branch: String?, mine: Bool) -> LinearIssue {
+            LinearIssue(id: "i\(n)", identifier: "ENG-\(n)", title: "T\(n)", url: "", updatedAt: "",
+                        state: .init(id: nil, name: "Todo", type: "unstarted", color: nil),
+                        assignee: mine ? .init(id: "me", name: "Sam", avatarUrl: nil) : nil, branchName: branch,
+                        attachments: nil, priority: nil, dueDate: nil, labels: nil, archivedAt: nil)
+        }
+        let viewer = DeliveryPlan.Viewer(linearID: "me", linearName: "Sam", githubLogin: nil)
+        let web = Project(name: "Web"), api = Project(name: "API")
+        // Web: two of the viewer's to start, one without a branch name, one already begun.
+        let first = DeliveryPlan(issues: [todo(1, branch: "sam/eng-1", mine: true), todo(2, branch: "sam/eng-2", mine: true),
+                                          todo(3, branch: nil, mine: true), issue(4, branch: "sam/eng-4")],
+                                 open: [:], merged: [:], blockers: [:], viewer: viewer)
+        let second = DeliveryPlan(issues: [todo(5, branch: "sam/eng-5", mine: true), todo(6, branch: "sam/eng-6", mine: true)],
+                                  open: [:], merged: [:], blockers: [:], viewer: viewer)
+        let list = AgentBoard.startable([(web, first), (api, second)])
+        XCTAssertEqual(list.count, 3)
+        // Each project's start pick first, then what comes next.
+        XCTAssertEqual(Set(list.prefix(2).map(\.project.name)), ["Web", "API"])
+        XCTAssertFalse(list.contains { $0.issue.identifier == "ENG-3" || $0.issue.identifier == "ENG-4" })
+        XCTAssertTrue(AgentBoard.startable([(web, DeliveryPlan(issues: [issue(4, branch: "x")], open: [:], merged: [:], blockers: [:], viewer: viewer))]).isEmpty)
     }
 
     func testAWorktreeGoesOnlyWhenMergedCleanAndFree() {

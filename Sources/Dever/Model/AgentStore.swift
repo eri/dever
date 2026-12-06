@@ -13,9 +13,11 @@ final class AgentStore: ObservableObject {
     private var started: [String: Date] = [:]
 
     init() {
-        // Captures: DEVER_SNAPSHOT_AGENT_SESSION=working|waiting|finished|stale puts a made-up session
+        // Captures: DEVER_SNAPSHOT_AGENT_SESSION=working|waiting|finished|stale|quiet puts a made-up session
         // on the demo issue's branch.
         guard let scene = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_AGENT_SESSION"] else { return }
+        // "quiet": no session at all, for the board when nothing waits and nothing runs.
+        if scene == "quiet" { return }
         let now = Date()
         if scene == "canary" {
             // Dever Canary: Claude Code waits on one issue, Codex finished another, Claude Code works on a third.

@@ -258,7 +258,10 @@ struct ContentView: View {
             railButton(symbol: "square.grid.2x2", label: "Overview", item: .overview)
             // The agents' board, once Dever follows an agent or hears a session.
             if !agents.sessions.isEmpty || AgentTool.allCases.contains(where: AgentPreferences.followed) || selection == .agents {
-                let waiting = AgentBoard.waiting(Array(agents.sessions.values))
+                let waiting = AgentBoard.waiting(sessions: Array(agents.sessions.values), projects: app.activeProjects) { project in
+                    if Canary.isOn, project.id == Canary.projectID { return DeliveryPlan.canaryIssues }
+                    return project.linear.map { IssueStore.shared.issues(project: $0.id) } ?? []
+                }
                 railButton(symbol: "terminal", label: "Agents", item: .agents,
                            detail: waiting > 0 ? "\(waiting) waiting for you" : nil)
                     .overlay(alignment: .topTrailing) {

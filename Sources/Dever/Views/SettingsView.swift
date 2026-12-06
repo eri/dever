@@ -1593,6 +1593,7 @@ private struct AgentsSection: View {
                     .padding(.top, 10)
                     .transition(.opacity)
             }
+            AgentWorktreeList()
         }
         .motion(Motion.ui, fade: true, value: note?.text)
         .onAppear { clones = AgentPreferences.clones }

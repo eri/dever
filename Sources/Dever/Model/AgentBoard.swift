@@ -1,61 +1,97 @@
 import Foundation
 
-// The agents' board (docs/agents-integration.md, phase 5): every session Dever hears, across
-// projects, tied to its issue where its branch names one; and the worktrees Dever made, with
-// whether each can go. The board lists and links; it starts and steers nothing.
+// The agents' board (docs/agents-integration.md, phase 5): a triage of the sessions Dever hears on
+// the issues of the projects it follows. What needs the developer comes first, then the finished
+// work not yet opened, then the agents at work, then what was already looked at. A session on no
+// followed issue is not Dever's to show. When all is quiet, the issues ready to start.
 
 enum AgentBoard {
     struct Row: Identifiable, Equatable {
         var session: AgentSession
-        var issue: LinearIssue?
+        var issue: LinearIssue
+        var project: Project
         var id: String { session.id }
 
-        static func == (a: Row, b: Row) -> Bool { a.session == b.session && a.issue?.id == b.issue?.id }
+        static func == (a: Row, b: Row) -> Bool { a.session == b.session && a.issue.id == b.issue.id && a.project.id == b.project.id }
     }
 
-    /// A project's sessions; `project` is nil for those on no known issue's branch.
-    struct Group: Identifiable {
-        var project: Project?
-        var rows: [Row]
-        var id: String { project?.id.uuidString ?? "other" }
-    }
+    struct Triage: Equatable {
+        /// The agent stopped for an answer or a permission.
+        var needsYou: [Row] = []
+        /// The agent finished and its line was not opened yet.
+        var toReview: [Row] = []
+        /// At work, or open and not started.
+        var working: [Row] = []
+        /// Finished and opened, closed, or left on a project marked as done.
+        var recent: [Row] = []
 
-    /// What needs the developer comes first: waiting, then finished, working, open.
-    static func order(_ state: AgentSession.State) -> Int {
-        switch state {
-        case .waiting: 0
-        case .finished: 1
-        case .working: 2
-        case .ready: 3
-        case .ended: 4
+        /// Nothing waits and nothing runs.
+        var isQuiet: Bool { needsYou.isEmpty && toReview.isEmpty && working.isEmpty }
+
+        /// "1 needs you · 1 to review · 2 working", or "All quiet".
+        var summary: String {
+            let parts = [needsYou.isEmpty ? nil : "\(needsYou.count) \(needsYou.count == 1 ? "needs" : "need") you",
+                         toReview.isEmpty ? nil : "\(toReview.count) to review",
+                         working.isEmpty ? nil : "\(working.count) working"].compactMap { $0 }
+            return parts.isEmpty ? "All quiet" : parts.joined(separator: " · ")
         }
     }
 
-    /// The sessions still open, grouped by project in the projects' order, the ones on no issue last.
-    static func groups(sessions: [AgentSession], projects: [Project], issues: (Project) -> [LinearIssue]) -> [Group] {
-        let open = sessions.filter { $0.state != .ended }
-            .sorted { (order($0.state), -$0.heard.timeIntervalSince1970, $0.id) < (order($1.state), -$1.heard.timeIntervalSince1970, $1.id) }
-        var left = open
-        var groups: [Group] = []
+    /// - Parameters:
+    ///   - projects: the followed projects, in their order; a done project's sessions are only "recent".
+    ///   - seen: the finished sessions the developer opened or marked as reviewed.
+    static func triage(sessions: [AgentSession], projects: [Project], seen: Set<String>, issues: (Project) -> [LinearIssue]) -> Triage {
+        var out = Triage()
+        var left = sessions.sorted { ($0.heard, $1.id) > ($1.heard, $0.id) }
         for project in projects {
             var byBranch: [String: LinearIssue] = [:]
             for issue in issues(project) {
                 if let branch = issue.branchName?.lowercased(), !branch.isEmpty, byBranch[branch] == nil { byBranch[branch] = issue }
             }
-            let mine = left.compactMap { session -> Row? in
-                guard let branch = session.branch?.lowercased(), let issue = byBranch[branch] else { return nil }
-                return Row(session: session, issue: issue)
+            guard !byBranch.isEmpty else { continue }
+            left.removeAll { session in
+                guard let branch = session.branch?.lowercased(), let issue = byBranch[branch] else { return false }
+                let row = Row(session: session, issue: issue, project: project)
+                if project.isDone { out.recent.append(row); return true }
+                switch session.state {
+                case .waiting: out.needsYou.append(row)
+                case .finished: if seen.contains(session.id) { out.recent.append(row) } else { out.toReview.append(row) }
+                case .working, .ready: out.working.append(row)
+                case .ended: out.recent.append(row)
+                }
+                return true
             }
-            guard !mine.isEmpty else { continue }
-            left.removeAll { session in mine.contains { $0.session.id == session.id } }
-            groups.append(Group(project: project, rows: mine))
         }
-        if !left.isEmpty { groups.append(Group(project: nil, rows: left.map { Row(session: $0, issue: nil) })) }
-        return groups
+        // Each list by what was heard last; the one waiting the longest leads "needs you".
+        out.needsYou.sort { ($0.session.since, $0.id) < ($1.session.since, $1.id) }
+        out.recent.sort { ($0.session.heard, $1.id) > ($1.session.heard, $0.id) }
+        return out
     }
 
-    /// How many sessions wait for the developer: the rail's dot.
-    static func waiting(_ sessions: [AgentSession]) -> Int { sessions.filter { $0.state == .waiting }.count }
+    /// How many sessions on a followed issue wait for the developer: the rail's dot.
+    static func waiting(sessions: [AgentSession], projects: [Project], issues: (Project) -> [LinearIssue]) -> Int {
+        triage(sessions: sessions, projects: projects, seen: [], issues: issues).needsYou.count
+    }
+
+    /// An issue an agent can be started on, for the quiet board.
+    struct Startable: Identifiable, Equatable {
+        var project: Project
+        var issue: LinearIssue
+        var id: String { issue.id }
+
+        static func == (a: Startable, b: Startable) -> Bool { a.issue.id == b.issue.id && a.project.id == b.project.id }
+    }
+
+    /// The issues ready to start, by Delivery's own rules: each project's start pick first, then
+    /// what comes next for the viewer. Only issues not begun, with a branch name to start on.
+    static func startable(_ plans: [(project: Project, plan: DeliveryPlan)], limit: Int = 3) -> [Startable] {
+        func fits(_ item: DeliveryPlan.Item) -> Bool {
+            item.situation == .todo && !(item.issue.branchName ?? "").isEmpty
+        }
+        let picks = plans.compactMap { entry in entry.plan.start.flatMap { fits($0) ? Startable(project: entry.project, issue: $0.issue) : nil } }
+        let next = plans.flatMap { entry in entry.plan.next.filter(fits).map { Startable(project: entry.project, issue: $0.issue) } }
+        return Array((picks + next).prefix(limit))
+    }
 }
 
 /// A worktree Dever made for an agent, and whether it can go.
