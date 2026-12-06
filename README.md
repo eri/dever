@@ -40,7 +40,12 @@ Dever puts the three in one place and answers the questions you open them for:
 
 ## Get started
 
-You need a Mac on macOS 14 or later, and Xcode's command line tools.
+You need a Mac on macOS 14 or later and Xcode with its Metal Toolchain, which compiles the shaders
+of the local model's runtime (once, 839 MB):
+
+```bash
+xcodebuild -downloadComponent MetalToolchain
+```
 
 ```bash
 git clone https://github.com/eri/dever.git && cd dever

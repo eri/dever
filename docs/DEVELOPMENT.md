@@ -2,6 +2,18 @@
 
 The details that used to sit in the README: how projects, repository modes and previews behave, how data is kept fresh, and how Dever photographs itself for development. Setting up the OAuth apps is in [SETUP.md](SETUP.md).
 
+## Building
+
+`swift build` and `./scripts/build-app.sh` compile MLX, the runtime of Local Intelligence
+(docs/on-device-ai.md), and its Metal shaders; the shaders need Xcode's Metal Toolchain
+(`xcodebuild -downloadComponent MetalToolchain`). A first build takes about two and a half minutes
+more than before. `build-app.sh` copies the packages' resource bundles into `Contents/Resources`, MLX's
+`default.metallib` among them, and stops if it is missing.
+
+`DEVER_LOCAL_MODEL=<folder>` points the app or `swift test` at a copy of the model's files
+(`mlx-community/gemma-4-e4b-it-4bit` at the revision Dever pins), used as if Dever had downloaded them;
+`RealLocalModelTests` run only with it.
+
 ## Connecting accounts (no API keys)
 
 | Service | Method | Lifetime |
