@@ -401,7 +401,7 @@ and takes over long messages and failed pipelines from Apple's model.
   [picture]                 [picture]
   A long issue, summed up   A failed pipeline, explained
 ┌─────────────────────────────────────────────────────────────┐
-  Gemma 4 E4B by Google · 5.2 GB                  [Download]
+  Gemma 4 E4B · open model · 5.2 GB                 [Download]
   From Hugging Face, once. While it writes it uses about 4.5 GB
   of memory and some power; idle, nothing. Remove it at any time.
 └─────────────────────────────────────────────────────────────┘
@@ -443,10 +443,12 @@ and takes over long messages and failed pipelines from Apple's model.
   before the first project: the tools are connected and described by then, and the projects are the way
   out of onboarding. It replaces the quiet line the Connect stage carried while there was nothing to choose.
   - **Where Local Intelligence is offered** (Apple silicon, 16 GB or more), the answer has three rows,
-    and the two that name a model read side by side: "Gemma 4, by Google" (Recommended) and "Apple
+    and the two that name a model read side by side: "Gemma 4" (Recommended; named without its maker, since "by Google" beside a download read as "your data goes to Google"; the maker is credited with the licence in Settings) and "Apple
     Intelligence" (only where Apple's model runs now) each list the same three uses with a check or a cross
-    (Messages, Failed pipelines, Long issues: the long issues are the difference), then what they cost
-    ("5.2 GB download, in the background"; "Built into macOS, nothing to download"); then "Not now". No
+    (Messages, Failed pipelines, Long issues), under one line on how accurate each is beside the other
+    ("The more accurate of the two"; "Less accurate, it can get details wrong": 22 useful cases of 31 and
+    2 false against 4 and 9 in local-model-benchmark.md), then what they cost ("5.2 GB downloaded once,
+    then works offline"; "Built into macOS, nothing to download"); then "Not now". No
     line is cut. The lead names no model ("Dever can sum up long messages and long issues, and explain
     failed pipelines, with a model that runs on your Mac."), and the facts under the rows keep only
     what both share. Download starts it in the background and the stage goes on; Not now or
