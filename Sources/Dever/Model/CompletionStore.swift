@@ -71,8 +71,21 @@ final class CompletionStore: ObservableObject {
            let read = try? await IssueStore.shared.status(project: linear.id, app: app) {
             status = read
         }
-        return ProjectCompletion.steps(project, linearStatus: status, linearConnected: app.linear != nil,
-                                       preview: PreviewStore.shared.state(for: project)?.status, githubConnected: app.github != nil)
+        return steps(for: project, status: status, app: app)
+    }
+
+    /// The lines as far as they are known without asking anything: what the confirmation
+    /// opens on. Nil only when a line depends on a Linear status nobody has read yet.
+    func knownSteps(for project: Project, app: AppState) -> [ProjectCompletion.Step]? {
+        if let demo = Self.demoSteps { return demo }
+        let status = project.linear.flatMap { IssueStore.shared.statuses[$0.id] }
+        if project.linear != nil, app.linear != nil, status == nil { return nil }
+        return steps(for: project, status: status, app: app)
+    }
+
+    private func steps(for project: Project, status: LinearProjectStatus?, app: AppState) -> [ProjectCompletion.Step] {
+        ProjectCompletion.steps(project, linearStatus: status, linearConnected: app.linear != nil,
+                                preview: PreviewStore.shared.state(for: project)?.status, githubConnected: app.github != nil)
     }
 
     /// Marks the project as done at once, then does what was left ticked in the tools.

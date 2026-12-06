@@ -58,7 +58,9 @@ struct MarkDoneSheet: View {
                 if let steps {
                     ForEach(steps) { step in line(step) }
                 } else {
+                    // Only when the Linear status has never been read: the line's own place, held.
                     Skeleton(height: 56, radius: Soot.fieldRadius)
+                        .frame(height: 56)
                         .accessibilityLabel("Reading the project's state in Linear")
                 }
                 if !marked {
@@ -68,7 +70,6 @@ struct MarkDoneSheet: View {
                         .padding(.top, steps?.isEmpty == false || steps == nil ? 8 : 0)
                 }
             }
-            .motion(Motion.ui, fade: true, value: steps)
         } footer: {
             HStack(spacing: 12) {
                 Spacer()
@@ -87,7 +88,13 @@ struct MarkDoneSheet: View {
                 }
             }
         }
-        .task { steps = await CompletionStore.shared.steps(for: project, app: app) }
+        // What is already known shows at once (no placeholder for a project with nothing to do
+        // in the tools); the Linear status is then read again and the line corrected in place.
+        .onAppear { if steps == nil { steps = CompletionStore.shared.knownSteps(for: project, app: app) } }
+        .task {
+            let read = await CompletionStore.shared.steps(for: project, app: app)
+            if read != steps, !working, !marked { steps = read }
+        }
     }
 
     @ViewBuilder
