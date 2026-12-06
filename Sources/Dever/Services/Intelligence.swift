@@ -185,7 +185,7 @@ struct SystemLanguageModelClient: LanguageModel {
 /// what is on screen before what is not, and each feature on the model that does it best.
 actor Intelligence {
     static let shared = Intelligence(model: SystemLanguageModelClient(),
-                                     local: LocalLanguageModel(location: { LocalLanguageModel.developmentLocation ?? LocalModel.installedLocation() }))
+                                     local: LocalLanguageModel(location: { LocalLanguageModel.developmentLocation ?? LocalModel.usableLocation() }))
 
     enum Priority: Int, Sendable { case background, onScreen }
 

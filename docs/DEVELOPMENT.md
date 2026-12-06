@@ -152,6 +152,7 @@ Overview demo, `DEVER_SNAPSHOT_DONE=page` (or `page-mention`) shows the captured
 `DEVER_SNAPSHOT_DELIVERY=done` for made-up issues. `DEVER_SNAPSHOT_RAIL=1` shows the tile menu with "Mark as done…".
 `DEVER_SNAPSHOT_WHY=1` with `DEVER_SNAPSHOT_DELIVERY=busy` opens the failed checks' card on the "Start here" tile; `DEVER_SNAPSHOT_WHY=open` with
 `DEVER_SNAPSHOT_ISSUE=1` shows a made-up failed pull request on the issue page with its card open.
+`DEVER_SNAPSHOT_LOCAL_CHOSEN=0|1` stands in for the saved answer (Gemma 4 chosen or not), so the stage's two pictures can be captured without changing preferences.
 `DEVER_SNAPSHOT_ONBOARDING=1 DEVER_SNAPSHOT_STAGE=intelligence` with each value of `DEVER_SNAPSHOT_INTELLIGENCE` captures the onboarding's
 Intelligence stage in that state; with `unsupported` the stage is not part of the flow, and the capture shows the first-project
 stage and five progress marks.

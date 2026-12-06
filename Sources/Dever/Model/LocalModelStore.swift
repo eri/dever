@@ -73,6 +73,11 @@ enum LocalModel {
 
     /// The files of the pinned revision, when they are all there and were checked; nil otherwise.
     /// A few file system reads: cheap enough for every use of the model.
+    /// Where the model runs from: installed, and not set aside by the user.
+    static func usableLocation(defaults: UserDefaults = .standard) -> URL? {
+        LocalModelStore.isInUse(defaults: defaults) ? installedLocation() : nil
+    }
+
     static func installedLocation(root: URL = LocalModel.root) -> URL? {
         let files = LocalModelFiles(root: root)
         return files.isInstalled ? files.folder : nil
@@ -255,6 +260,32 @@ final class LocalModelStore: ObservableObject {
 
     var wanted: Bool { defaults.bool(forKey: Self.wantedKey) }
 
+    /// An installed model the user chose to keep on disk and not use: the features go back to
+    /// Apple's model, or off, and the files stay for the day they change their mind.
+    static let inUseKey = "intelligence.local.inUse"
+
+    nonisolated static func isInUse(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: inUseKey) as? Bool ?? true
+    }
+
+    var inUse: Bool { Self.isInUse(defaults: defaults) }
+
+    /// Local Intelligence is the user's answer: installed and in use, or asked for and on its way.
+    var chosen: Bool {
+        // Captures: DEVER_SNAPSHOT_LOCAL_CHOSEN=0|1 stands in for the saved answer.
+        if let forced = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_LOCAL_CHOSEN"] { return forced == "1" }
+        return state == .installed ? inUse : wanted
+    }
+
+    /// Uses the installed model, or stops using it and lets its memory go. The files stay.
+    func use(_ on: Bool) async {
+        guard on != inUse else { return }
+        objectWillChange.send()
+        defaults.set(on, forKey: Self.inUseKey)
+        if !on { await unload() }
+        changed()
+    }
+
     /// At launch: a download the user asked for and that did not finish goes on by itself.
     func resumeIfWanted() {
         guard wanted, state != .installed, offered else { return }
@@ -264,7 +295,9 @@ final class LocalModelStore: ObservableObject {
     /// The user's yes, or "Resume", or "Try again".
     func download() {
         guard offered, task == nil, state != .installed else { return }
+        objectWillChange.send()
         defaults.set(true, forKey: Self.wantedKey)
+        defaults.removeObject(forKey: Self.inUseKey)
         task = Task {
             await run()
             task = nil
@@ -286,6 +319,7 @@ final class LocalModelStore: ObservableObject {
         task?.cancel()
         task = nil
         defaults.set(false, forKey: Self.wantedKey)
+        defaults.removeObject(forKey: Self.inUseKey)
         await unload()
         files.removeAll()
         state = offered ? .absent : .notOffered

@@ -69,18 +69,53 @@ enum OnboardingIntelligence {
     /// E4B was fully useful in 22 cases of 31 and stated something false in 2; Apple's model in 4
     /// and 9, and its context is too short for a long issue.
     /// Short enough for one line at the stage's width: a wrapped "5.2 / GB" is a line too many.
-    static var localDetail: String {
-        "More accurate, reads long issues · \(LocalModelOutlook.size(LocalModel.size).replacingOccurrences(of: " ", with: "\u{00A0}")) download"
+    static var localDetail: String { localDetail(.absent) }
+
+    /// The row follows the files: a model already on the Mac is not offered as a download.
+    static func localDetail(_ state: LocalModelStore.State) -> String {
+        let cost: String
+        switch state {
+        case .installed: cost = "installed"
+        case .downloading, .checking: cost = "downloading"
+        default: cost = LocalModelOutlook.size(LocalModel.size).replacingOccurrences(of: " ", with: "\u{00A0}") + " download"
+        }
+        return "More accurate, reads long issues · \(cost)"
+    }
+
+    /// Leaving Local Intelligence is asked twice, each question its own: whether to give up
+    /// what it does better, then what becomes of its files.
+    struct Warning: Equatable {
+        let title: String
+        let message: String
+        let confirm: String
+        let keep: String
+    }
+
+    static func downgrade(to answer: Answer) -> Warning {
+        answer == .apple
+            ? Warning(title: "Switch to Apple Intelligence?",
+                      message: "Gemma 4 is more accurate and reads long issues. Apple Intelligence gets details wrong more often, and leaves long issues as they are.",
+                      confirm: "Switch", keep: "Keep Gemma 4")
+            : Warning(title: "Turn Local Intelligence off?",
+                      message: "Long messages and issues will no longer be summed up, and failed pipelines no longer explained.",
+                      confirm: "Turn Off", keep: "Keep It On")
+    }
+
+    static var removal: Warning {
+        Warning(title: "Remove Gemma 4 from this Mac?",
+                message: "It frees \(LocalModelOutlook.size(LocalModel.size)). Kept, it is ready the day you turn it back on; removed, it is a download again.",
+                confirm: "Remove", keep: "Keep the Files")
     }
     static let appleDetail = "Built in, no download · less accurate"
 
-    static func option(_ answer: Answer, localOffered: Bool, recommended: Bool) -> Option {
+    static func option(_ answer: Answer, localOffered: Bool, recommended: Bool,
+                       local: LocalModelStore.State = .absent) -> Option {
         let tag = recommended && answer != .none ? "Recommended" : nil
         switch answer {
         case .local:
             // The model's name alone: "by Google" beside it read as "your data goes to Google".
             // It is a file on the Mac; its maker is credited in Settings, with its licence.
-            return Option(title: "Gemma 4", tag: tag, detail: localDetail)
+            return Option(title: "Gemma 4", tag: tag, detail: localDetail(local))
         case .apple where localOffered:
             return Option(title: "Apple Intelligence", tag: tag, detail: appleDetail)
         case .apple:
@@ -111,14 +146,47 @@ struct IntelligenceControls: View {
     }
 
     private var localOffered: Bool { localModel.state != .notOffered }
-    private var local: Bool { localModel.wanted || localModel.state == .installed }
-    private var answer: OnboardingIntelligence.Answer { OnboardingIntelligence.current(on: on, local: local, apple: status.availability == .available) }
+    private var answer: OnboardingIntelligence.Answer {
+        OnboardingIntelligence.current(on: on, local: localModel.chosen, apple: status.availability == .available)
+    }
 
-    /// The answer, written at once to the keys Settings reads, every use together; Local
-    /// Intelligence downloaded in the background, or a download under way stopped.
+    /// The answer that waits on the first question (give up Gemma 4?), then on the second (its files?).
+    @State private var leaving: OnboardingIntelligence.Answer?
+    @State private var removing: OnboardingIntelligence.Answer?
+
+    /// A click on a row. Towards Local Intelligence, or between the two others, it holds at
+    /// once. Away from Local Intelligence it is asked first: the model does the job better, and
+    /// a click must not undo a 5 GB download.
     private func choose(_ value: OnboardingIntelligence.Answer) {
+        guard value != answer else { return }
+        if answer == .local, value != .local { leaving = value; return }
+        settle(value)
+    }
+
+    /// The answer, written at once to the keys Settings reads, every use together.
+    private func settle(_ value: OnboardingIntelligence.Answer) {
         for feature in OnboardingIntelligence.features { IntelligencePreferences.set(feature, on: value != .none) }
-        if value == .local { localModel.download() } else if localModel.state != .installed { localModel.cancel() }
+        guard value == .local else { return }
+        if localModel.state == .installed { Task { await localModel.use(true) } } else { localModel.download() }
+    }
+
+    /// The first question answered yes. An installed model has a second one; a download under
+    /// way is simply stopped, there is nothing whole to keep.
+    private func leave(for value: OnboardingIntelligence.Answer) {
+        if localModel.state == .installed {
+            // The second dialog opens once the first has gone.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { removing = value }
+        } else {
+            localModel.cancel()
+            settle(value)
+        }
+    }
+
+    private func leaveKeeping(_ files: Bool, for value: OnboardingIntelligence.Answer) {
+        Task {
+            if files { await localModel.use(false) } else { await localModel.remove() }
+            settle(value)
+        }
     }
 
     var body: some View {
@@ -146,10 +214,27 @@ struct IntelligenceControls: View {
                 .keyboardShortcut(.defaultAction)
         }
         .motion(Motion.ui, fade: true, value: status.availability)
+        .confirmationDialog(OnboardingIntelligence.downgrade(to: leaving ?? .apple).title,
+                            isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+                            presenting: leaving) { value in
+            let words = OnboardingIntelligence.downgrade(to: value)
+            Button(words.keep, role: .cancel) {}
+            Button(words.confirm) { leave(for: value) }
+        } message: { value in
+            Text(OnboardingIntelligence.downgrade(to: value).message)
+        }
+        .confirmationDialog(OnboardingIntelligence.removal.title,
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            presenting: removing) { value in
+            Button(OnboardingIntelligence.removal.keep) { leaveKeeping(true, for: value) }
+            Button(OnboardingIntelligence.removal.confirm, role: .destructive) { leaveKeeping(false, for: value) }
+        } message: { _ in
+            Text(OnboardingIntelligence.removal.message)
+        }
     }
 
     private func row(_ value: OnboardingIntelligence.Answer, first: Bool) -> some View {
-        let option = OnboardingIntelligence.option(value, localOffered: localOffered, recommended: first)
+        let option = OnboardingIntelligence.option(value, localOffered: localOffered, recommended: first, local: localModel.state)
         return choice(option, selected: answer == value) { choose(value) }
     }
 
@@ -234,10 +319,25 @@ struct IntelligencePicture: View {
     @AppStorage(IntelligenceFeature.explainFailure.settingKey) private var failures = true
 
     private static let long = "Here is the final QA report for the checkout. We went through the 24 criteria this morning and three of them still fail on the staging build, the rest pass. The failing ones are the empty state on a new workspace, the keyboard order in the side panel and the export button."
-    private static let summary = GeneratedText(sentences: [
+    /// The same message and the same failure as each model leaves them. What the benchmark
+    /// measured, drawn: Gemma 4 keeps the figures and names the cause; Apple's model gives the
+    /// gist and loses the detail, and a long issue is beyond its reach
+    /// (local-model-benchmark.md, section 1). Made-up content, like the rest of the picture.
+    @ObservedObject private var localModel = LocalModelStore.shared
+    private var gemma: Bool { localModel.chosen }
+
+    private static let precise = GeneratedText(sentences: [
         .init(text: "The checkout QA report passes 21 of 24 criteria; three still fail on staging.")
     ], kind: "Problem")
-    private static let reason = "19.97 was not equal to 19.98 in tests/test_billing.py"
+    private static let rough = GeneratedText(sentences: [
+        .init(text: "The QA report for the checkout is done, with some criteria failing.")
+    ], kind: "Update")
+    private var summary: GeneratedText { gemma ? Self.precise : Self.rough }
+    private var reason: String {
+        gemma ? "19.97 was not equal to 19.98 in tests/test_billing.py" : "A unit test failed in tests/test_billing.py"
+    }
+    /// Two lines at the picture's width: a third pushes the crop past its height.
+    private static let issue = "Rounded per order, not per line. A test for refunds is still asked for."
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -251,6 +351,7 @@ struct IntelligencePicture: View {
         .shadow(color: .black.opacity(0.25), radius: 24, y: 12)
         .motion(Motion.ui, fade: true, value: summaries)
         .motion(Motion.ui, fade: true, value: failures)
+        .motion(Motion.ui, fade: true, value: gemma)
         .allowsHitTesting(false)
     }
 
@@ -263,7 +364,7 @@ struct IntelligencePicture: View {
                     Text(Self.long).font(.system(size: 13)).foregroundStyle(Soot.muted.opacity(0.6))
                         .lineSpacing(2).lineLimit(3)
                     written("Summed up by your Mac")
-                    SummarisedMessage(text: Self.summary).modifier(Lit())
+                    SummarisedMessage(text: summary).modifier(Lit())
                 } else {
                     Text(Self.long).font(.system(size: 14)).foregroundStyle(Soot.ink.opacity(0.92))
                         .lineSpacing(3).lineLimit(4)
@@ -308,6 +409,19 @@ struct IntelligencePicture: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Start here").font(Theme.smallStrong).foregroundStyle(Soot.muted).padding(.bottom, 6)
             Text("Round totals per line, not per order").font(Theme.bodyStrong).foregroundStyle(Soot.ink).lineLimit(1)
+            if summaries, gemma {
+                // The long issue summed up: what only the downloaded model does.
+                VStack(alignment: .leading, spacing: 6) {
+                    written("Issue summed up by your Mac")
+                    Text(Self.issue).font(.system(size: 13)).foregroundStyle(Soot.ink).lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(width: 300, alignment: .leading)
+                .background(Soot.ground, in: RoundedRectangle(cornerRadius: 8))
+                .modifier(Lit())
+                .transition(.opacity)
+            }
             HStack(spacing: 6) {
                 PipelineGlyph(state: .failing)
                 Text("CI failed on #128").font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink)
@@ -325,7 +439,7 @@ struct IntelligencePicture: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         written("Explained by your Mac")
-                        Text(Self.reason).font(.system(size: 13)).foregroundStyle(Soot.ink).lineSpacing(2)
+                        Text(reason).font(.system(size: 13)).foregroundStyle(Soot.ink).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(10)

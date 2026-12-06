@@ -51,7 +51,7 @@ struct LocalIntelligenceBlock: View {
             }
             .padding(.bottom, 16)
             SettingRows {
-                let words = LocalModelOutlook.describe(store.state)
+                let words = LocalModelOutlook.describe(store.state, inUse: store.inUse)
                 VStack(spacing: 0) {
                     SettingRow(title: words.title, detail: words.detail, divided: false) { actions }
                     if let fraction { DownloadBar(fraction: fraction).padding(.bottom, 14) }
@@ -96,6 +96,11 @@ struct LocalIntelligenceBlock: View {
             }
         case .noRoom, .damaged:
             Button("Try again") { store.download() }.buttonStyle(SecondaryButton())
+        case .installed where !store.inUse:
+            HStack(spacing: 8) {
+                Button("Remove") { Task { await store.remove() } }.buttonStyle(DestructiveButton())
+                Button("Use it") { Task { await store.use(true) } }.buttonStyle(PrimaryButton(size: .panel))
+            }
         case .installed:
             Button("Remove") { Task { await store.remove() } }.buttonStyle(DestructiveButton())
         }

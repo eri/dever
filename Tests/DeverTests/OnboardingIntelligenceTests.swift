@@ -53,6 +53,32 @@ final class OnboardingIntelligenceTests: XCTestCase {
         XCTAssertNil(I.option(.none, localOffered: true, recommended: false).tag)
     }
 
+    func testAModelAlreadyThereIsNotOfferedAsADownload() {
+        typealias I = OnboardingIntelligence
+        XCTAssertTrue(I.localDetail(.absent).contains("GB download"))
+        XCTAssertTrue(I.localDetail(.installed).hasSuffix("installed"))
+        XCTAssertFalse(I.localDetail(.installed).contains("download"))
+        XCTAssertTrue(I.localDetail(.downloading(received: 1, total: 2)).hasSuffix("downloading"))
+        XCTAssertEqual(I.option(.local, localOffered: true, recommended: true, local: .installed).detail, I.localDetail(.installed))
+    }
+
+    func testLeavingLocalIntelligenceIsAskedTwice() {
+        typealias I = OnboardingIntelligence
+        // First whether to give up what it does better, in the words of where one is going.
+        let toApple = I.downgrade(to: .apple), off = I.downgrade(to: .none)
+        XCTAssertTrue(toApple.title.contains("Apple Intelligence"))
+        XCTAssertTrue(toApple.message.contains("more accurate"))
+        XCTAssertEqual(toApple.keep, "Keep Gemma 4")
+        XCTAssertTrue(off.title.contains("off"))
+        XCTAssertNotEqual(toApple, off)
+        // Then what becomes of its files, with what removing them frees.
+        XCTAssertTrue(I.removal.title.contains("Remove"))
+        XCTAssertTrue(I.removal.message.contains("GB"))
+        XCTAssertEqual(I.removal.keep, "Keep the Files")
+        // The row that holds follows the choice, not the files alone.
+        XCTAssertEqual(I.current(on: true, local: false, apple: true), .apple, "installed, set aside: Apple's row holds")
+    }
+
     func testTheSharedFactsLeaveTheCostToTheRows() {
         let said = OnboardingIntelligence.terms(.available, localOffered: true).map(\.text)
         XCTAssertFalse(said.contains("Nothing to install"))

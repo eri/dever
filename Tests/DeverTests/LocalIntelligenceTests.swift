@@ -445,6 +445,45 @@ final class LocalModelStoreTests: XCTestCase {
         XCTAssertTrue(fetcher.calls.isEmpty)
     }
 
+    func testAnInstalledModelCanBeKeptAndNotUsed() async throws {
+        let fetcher = FakeFetcher()
+        fetcher.bodies = bodies
+        let events = Events()
+        let files = manifest(bodies)
+        let store = store(files, fetcher, events: events)
+        XCTAssertFalse(store.chosen, "neither asked for nor there")
+        store.download()
+        XCTAssertTrue(store.chosen, "asked for, on its way")
+        await store.settle()
+        XCTAssertEqual(store.state, .installed)
+        XCTAssertTrue(store.inUse)
+        XCTAssertTrue(store.chosen)
+
+        await store.use(false)
+        XCTAssertEqual(store.state, .installed, "the files stay")
+        XCTAssertTrue(files.isInstalled)
+        XCTAssertFalse(store.inUse)
+        XCTAssertFalse(store.chosen)
+        XCTAssertFalse(LocalModelStore.isInUse(defaults: defaults))
+        XCTAssertEqual(events.unloaded, 1, "its memory goes at once")
+        XCTAssertNil(LocalModel.usableLocation(defaults: defaults), "nothing runs on a model set aside")
+
+        await store.use(true)
+        XCTAssertTrue(store.chosen)
+        XCTAssertEqual(events.unloaded, 1)
+
+        await store.use(false)
+        await store.remove()
+        XCTAssertTrue(LocalModelStore.isInUse(defaults: defaults), "a model downloaded again is used")
+    }
+
+    func testTheSettingsRowSaysAModelIsKeptAndNotUsed() {
+        XCTAssertTrue(LocalModelOutlook.describe(.installed).title.hasSuffix("installed"))
+        let aside = LocalModelOutlook.describe(.installed, inUse: false)
+        XCTAssertTrue(aside.title.contains("not in use"))
+        XCTAssertTrue(aside.detail.contains("on disk"))
+    }
+
     func testRemoveLetsTheMemoryGoThenTheFiles() async throws {
         let fetcher = FakeFetcher()
         fetcher.bodies = bodies

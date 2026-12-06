@@ -450,7 +450,19 @@ and takes over long messages and failed pipelines from Apple's model.
     Settings), "More accurate, reads long issues · 5.2 GB download"; "Apple Intelligence" (only where
     Apple's model runs now), "Built in, no download · less accurate" (22 useful cases of 31 and 2 false
     against 4 and 9 in local-model-benchmark.md). The rows first listed the three uses with a check or
-    a cross, then a quality line, then a cost line: four lines a row read as a table, and were cut to one; then "Not now". No
+    a cross, then a quality line, then a cost line: four lines a row read as a table, and were cut to one.
+    The Gemma 4 row follows the files: "· installed" or "· downloading" in place of the download's size.
+  - **Leaving Local Intelligence is asked twice.** A click on "Apple Intelligence" or "Not now" while
+    Gemma 4 holds opens a first dialog that says what is given up ("Switch to Apple Intelligence?",
+    "Turn Local Intelligence off?"; the default button keeps Gemma 4). Confirmed with the model installed,
+    a second asks what becomes of its files: "Remove" frees the disk, "Keep the Files" sets the model
+    aside (`LocalModelStore.use(false)`, key `intelligence.local.inUse`): nothing runs on it, its memory
+    goes, and Settings › Intelligence shows it "installed, not in use" with "Use it" and "Remove". A
+    download under way is simply stopped. Towards Gemma 4, or between the two others, a click holds at once.
+  - **The picture follows the chosen model.** With Gemma 4: the message's summary keeps the figures, the
+    pipeline's sentence names the values, and the long issue is summed up. With Apple's model: the gist
+    without the figures, the failing test without the values, no issue summary. Made-up content that
+    draws what the benchmark measured; then "Not now". No
     line is cut. The lead names no model ("Dever can sum up long messages and long issues, and explain
     failed pipelines, with a model that runs on your Mac."), and the facts under the rows keep only
     what both share. Download starts it in the background and the stage goes on; Not now or

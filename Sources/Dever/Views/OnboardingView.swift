@@ -611,7 +611,7 @@ private struct StageView: View {
         .clipShape(RoundedRectangle(cornerRadius: Soot.radius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stage == .intelligence
-            ? "Preview: a long message as its summary, and a failed pipeline with the reason in a sentence"
+            ? "Preview: a long message as its summary and a failed pipeline with the reason in a sentence, as the chosen model writes them"
             : "Preview of Dever")
     }
 }

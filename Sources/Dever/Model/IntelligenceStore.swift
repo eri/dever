@@ -121,7 +121,10 @@ enum LocalModelOutlook {
     }
 
     /// The row's words for each state of the download: a title, and a line under it.
-    static func describe(_ state: LocalModelStore.State) -> (title: String, detail: String) {
+    static func describe(_ state: LocalModelStore.State, inUse: Bool = true) -> (title: String, detail: String) {
+        if state == .installed, !inUse {
+            return ("\(LocalModel.name) · installed, not in use", "Kept on this Mac, \(size(LocalModel.size)) on disk. Apple's model does the work meanwhile, where it runs.")
+        }
         switch state {
         case .notOffered, .absent:
             return (source, cost)
@@ -209,7 +212,7 @@ final class IntelligenceStatus: ObservableObject {
     /// Local Intelligence's files on disk, or a development copy (`DEVER_LOCAL_MODEL`).
     nonisolated static func localAvailability() -> IntelligenceAvailability {
         if let snapshot = LocalModelStore.snapshotOverride { return snapshot == .installed ? .available : .unsupported }
-        return (LocalLanguageModel.developmentLocation ?? LocalModel.installedLocation()) == nil ? .unsupported : .available
+        return (LocalLanguageModel.developmentLocation ?? LocalModel.usableLocation()) == nil ? .unsupported : .available
     }
 
     init(read: @escaping () -> IntelligenceAvailability = { SystemLanguageModelClient().availability },
