@@ -20,7 +20,7 @@ enum MessageSummary {
 
     /// Raised when the instructions or the limits change: summaries kept from before are
     /// another version, and are written again.
-    static let revision = 2
+    static let revision = 3
 
     struct Input: Equatable, Sendable {
         let author: String
