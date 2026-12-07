@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 // How Intelligence is presented as a product (docs/on-device-ai.md, section 6): what exists is
@@ -242,12 +241,7 @@ struct ModelBlock: View {
             }
         case .disk:
             MenuPanel(width: Self.moreWidth, label: "Disk") {
-                MenuPanelRow(symbol: "folder", title: "Show in Finder") {
-                    openMenu = nil
-                    NSWorkspace.shared.activateFileViewerSelecting([LocalModel.root])
-                }
-                MenuPanelDivider()
-                MenuPanelRow(symbol: Glyph.remove.symbol, title: "Remove \(LocalModel.name)…",
+                MenuPanelRow(symbol: Glyph.remove.symbol, title: "Delete model",
                              detail: "Frees \(LocalModelOutlook.size(LocalModel.size))", destructive: true) {
                     openMenu = nil
                     confirmingRemoval = true
@@ -267,7 +261,6 @@ struct ModelBlock: View {
         }
         .buttonStyle(MenuTriggerButton(open: openMenu == row, fill: Soot.ground, edge: false))
         .accessibilityLabel(row == .memory ? "Memory options" : "Disk options")
-        .sootTip(row == .memory ? "Memory options" : "Disk options")
         .keepsMenuOpen()
         .anchorPreference(key: MenuTriggerKey.self, value: .bounds) { [AnyHashable(row): $0] }
         .closesOnOutsideClick(openMenu == row) { openMenu = nil }

@@ -70,7 +70,6 @@ struct FilePreviewSheet: View {
                     .buttonStyle(MenuTriggerButton(edge: false))
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("More: open in Slack, copy the link")
                     .accessibilityLabel("More actions")
                 }
                 GlyphButton(symbol: "xmark", label: "Close the preview", size: 30, action: close)

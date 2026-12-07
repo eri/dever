@@ -1641,7 +1641,6 @@ private struct MessageRow: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .focused($stripFocus, equals: 2)
-            .help("More: reply in thread, open in Slack, copy the link")
             .accessibilityLabel("More actions")
         }
         .padding(2)

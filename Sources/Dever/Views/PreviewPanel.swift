@@ -271,7 +271,6 @@ struct PreviewPanel: View {
         }
         .buttonStyle(MenuTriggerButton(open: menuOpen, edge: false))
         .fixedSize()
-        .sootTip("More preview actions", detail: "Redeploy, protect, delete, open on GitHub, change the pull request")
         .accessibilityLabel("More preview actions")
         .accessibilityValue(menuOpen ? "Open" : "Closed")
         .keepsMenuOpen()
