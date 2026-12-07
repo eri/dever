@@ -117,6 +117,14 @@ struct DeliveryPlan {
     /// Open issues with work under way, for the bar's middle segment.
     var moving: Int { ([start].compactMap { $0 } + agents + next + others).filter { $0.situation != .todo && $0.situation != .blocked }.count }
 
+    /// The pull request a preview moves to once the one it followed is merged or closed: the
+    /// project's newest open one in `repository` (ready before drafts), other than `current`.
+    func nextPreviewPull(in repository: String, current: Int?) -> Pull? {
+        ([start].compactMap { $0 } + agents + next + others).compactMap(\.pull)
+            .filter { $0.repository.caseInsensitiveCompare(repository) == .orderedSame && $0.number != current }
+            .max { ($0.draft ? 0 : 1, $0.number) < ($1.draft ? 0 : 1, $1.number) }
+    }
+
     static let staleReview: TimeInterval = 3 * 86_400
     static let staleBuilding: TimeInterval = 7 * 86_400
 

@@ -13,6 +13,8 @@ struct PreviewPanel: View {
     let addPreview: () -> Void
     /// "Not needed": hides the panel until a pull request is picked in the editor.
     let dismiss: () -> Void
+    /// The project's newest open pull request, proposed once the followed one is merged or closed.
+    var nextPull: DeliveryPlan.Pull? = nil
 
     @State private var options = PreviewOptions()
     @State private var optionsOpen = false
@@ -47,9 +49,6 @@ struct PreviewPanel: View {
                 }
                 // The flags unfold under the line (200 ms), and fold back.
                 if optionsOpen { optionsRow.transition(Motion.rise) }
-                if !sending, !status.phase.busy, status.pull.state == .merged || status.pull.state == .closed {
-                    closedRow(status)
-                }
                 if let note = status.note { noteRow(note, failed: status.phase == .failed) }
                 if status.drift != nil { driftRow(status).transition(Motion.rise) }
                 if let actionError { ErrorLabel(actionError).transition(Motion.rise) }
@@ -171,11 +170,17 @@ struct PreviewPanel: View {
         } else if s.phase.busy {
             progress(s)
         } else if s.pull.state == .merged || s.pull.state == .closed {
-            // A closed pull request takes no command: the way on is another pull request,
-            // said under the line (`closedRow`) and offered here.
-            Button("Change pull request", action: addPreview)
-                .buttonStyle(SecondaryButton())
-                .help("Choose another pull request for this project's preview")
+            // A closed pull request takes no command (the header says "Merged"): the way on is
+            // the project's next pull request, deployed in one click, or picking one.
+            if let next = nextPull {
+                Button("Deploy #\(next.number) instead") { deployAnother(next) }
+                    .buttonStyle(PrimaryButton())
+                    .help("#\(next.number) \(next.title) · by \(next.author)\nThe preview follows it from now on: posts /preview on it, about ten minutes")
+            } else {
+                Button("Pick a pull request to deploy", action: addPreview)
+                    .buttonStyle(SecondaryButton())
+                    .help("#\(s.pull.number) is \(s.pull.state.word.lowercased()) and takes no more /preview: choose the one the preview follows next")
+            }
         } else if s.phase == .live {
             // The products the workflow deployed, as plain links: a mark only when one is down.
             HStack(spacing: 2) {
@@ -210,11 +215,14 @@ struct PreviewPanel: View {
         .accessibilityLabel("\(s.phase.word). \(s.run?.step ?? "Waiting for the workflow")")
     }
 
-    /// Why a merged or closed pull request offers no deploy: one plain sentence, under the line.
-    private func closedRow(_ s: PreviewStatus) -> some View {
-        Text("#\(s.pull.number) is \(s.pull.state.word.lowercased()): GitHub takes no more /preview commands on it. To deploy again, follow another pull request.")
-            .font(.system(size: 13)).foregroundStyle(Soot.muted)
-            .fixedSize(horizontal: false, vertical: true)
+    /// The followed pull request is merged or closed: follow `next` and deploy it in one go.
+    private func deployAnother(_ next: DeliveryPlan.Pull) {
+        var p = project
+        p.previewPullNumber = next.number
+        p.previewRepository = next.repository
+        p.previewDismissed = nil
+        app.upsert(p)
+        Task { await send { try await store.deployAnother(p, app: app) } }
     }
 
     private func noteRow(_ note: String, failed: Bool) -> some View {
@@ -321,7 +329,7 @@ struct PreviewPanel: View {
             MenuPanelRow(service: .github, title: "Open pull request", url: s.pull.url)
             if let run = s.run { MenuPanelRow(service: .github, title: "Open workflow run", url: run.url) }
             MenuPanelDivider()
-            MenuPanelRow(symbol: Glyph.pullRequest.symbol, title: "Change pull request…", action: pick(addPreview))
+            MenuPanelRow(symbol: Glyph.pullRequest.symbol, title: "Follow another pull request…", action: pick(addPreview))
         }
     }
 

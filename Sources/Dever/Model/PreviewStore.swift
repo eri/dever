@@ -593,6 +593,14 @@ final class PreviewStore: ObservableObject {
         try await post(project, app: app, body: options.command, then: live ? .updating : .deploying)
     }
 
+    /// The followed pull request was merged or closed: `project` now follows another one, read
+    /// afresh (the old status says nothing of it), and its preview is deployed in the same go.
+    func deployAnother(_ project: Project, app: AppState) async throws {
+        forget(project.id)
+        await load(project, app: app, force: true)
+        try await post(project, app: app, body: PreviewOptions().command, then: .deploying)
+    }
+
     func delete(_ project: Project, app: AppState) async throws {
         try await post(project, app: app, body: "/delete-preview", then: .deleting)
     }

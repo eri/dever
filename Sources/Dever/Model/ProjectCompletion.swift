@@ -37,7 +37,15 @@ enum ProjectCompletion {
             }
         }
 
-        /// What Dever proposes from it, so the buttons beside it read as answers.
+        /// The button that proposes it: "too" where Linear already says so.
+        var action: String {
+            switch self {
+            case .shipped: "Mark as done"
+            case .linearCompleted: "Mark as done here too"
+            }
+        }
+
+        /// What Dever proposes, for the banner's accessible name.
         static let question = "Mark it as done in Dever too? It is kept, read only."
     }
 

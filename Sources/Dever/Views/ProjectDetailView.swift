@@ -230,20 +230,18 @@ struct ProjectDetailView: View {
     private func proposalNotice(_ reason: ProjectCompletion.Reason) -> some View {
         HStack(spacing: 12) {
             StatusMark(.done, size: .row)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(reason.line).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
-                Text(ProjectCompletion.Reason.question).font(.system(size: 13)).foregroundStyle(Soot.muted).lineLimit(1)
-            }
+            Text(reason.line).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).lineLimit(1)
             Spacer(minLength: 12)
+            // The buttons carry the question: keep it going here, or close it here as well.
             Button("Keep active") { Motion.run(Motion.ui) { app.setDoneProposalDeclined(project.id, true) } }
                 .buttonStyle(SecondaryButton())
                 .help("Hides this until the next time the project qualifies")
-            Button("Mark as done") { NotificationCenter.default.post(name: .markProjectDone, object: project.id) }
+            Button(reason.action) { NotificationCenter.default.post(name: .markProjectDone, object: project.id) }
                 .buttonStyle(PrimaryButton(size: .panel))
-                .help("Dever shows what it will do before anything happens")
+                .help("Kept, read only. Dever shows what it will do before anything happens")
         }
-        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 12)
-        .frame(minHeight: 52)
+        .padding(.leading, 16).padding(.trailing, 12)
+        .frame(height: 52)
         .background(Soot.surface, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(reason.line). \(ProjectCompletion.Reason.question)")
@@ -314,6 +312,9 @@ struct ProjectDetailView: View {
                                  var p = project
                                  p.previewDismissed = true
                                  app.upsert(p)
+                             },
+                             nextPull: app.previewRepository(for: project).flatMap {
+                                 plan.nextPreviewPull(in: $0, current: project.previewPullNumber)
                              })
             }
             workPanel

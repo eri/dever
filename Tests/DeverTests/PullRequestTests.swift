@@ -149,6 +149,22 @@ final class GitHubStoreTests: XCTestCase {
                      open: [:], merged: [:], blockers: [:], viewer: .init(linearID: "me", linearName: "Me", githubLogin: "me"))
     }
 
+    func testAMergedPreviewMovesToTheProjectsNewestReadyPullRequest() {
+        func pull(_ n: Int, _ repo: String = "acme/app", draft: Bool = false) -> DeliveryPlan.Pull {
+            .init(number: n, title: "PR \(n)", url: "https://github.com/\(repo)/pull/\(n)", repository: repo, draft: draft, author: "ada")
+        }
+        let issues = (0..<4).map { planIssue($0, assignee: "me") }
+        let plan = DeliveryPlan(issues: issues,
+                                open: ["APP-0": [pull(10)], "APP-1": [pull(30, draft: true)], "APP-2": [pull(20)], "APP-3": [pull(40, "acme/other")]],
+                                merged: [:], blockers: [:], viewer: .init(linearID: "me", linearName: "Me", githubLogin: "me"))
+        // The newest ready one in the preview's repository; a draft only comes after it.
+        XCTAssertEqual(plan.nextPreviewPull(in: "acme/app", current: 4714)?.number, 20)
+        // Never the one already followed.
+        XCTAssertEqual(plan.nextPreviewPull(in: "Acme/App", current: 20)?.number, 10)
+        // Nothing open in that repository: nothing to propose.
+        XCTAssertNil(plan.nextPreviewPull(in: "acme/none", current: nil))
+    }
+
     func testYoursShowsOnlyWhenTheOpenIssuesAreShared() {
         // Every open issue is the viewer's: the count would repeat "left".
         XCTAssertFalse(plan(["me", "me"]).showsYours)

@@ -334,6 +334,7 @@ means the behaviour once sections 3.1 to 3.4 are in place.
 | Send an agent's suggested reply, after editing it | The issue's Slack thread | Not offered | One `chat.postMessage` in the thread; the channel's next poll shows it in the rail |
 | Start with / Continue with a coding agent | One issue (the move to its started state, as Start); later its branch and pull request, made in the agent | Not offered | The move is Start's optimistic write; the agent's app shows nothing Dever displays, so nothing is marked dirty: the pull request arrives within the open pull requests' budget and on activation |
 | Deploy / redeploy / delete preview | Preview phase | Optimistic phase, 30 s polling | Keep; also poll when a push started the run |
+| "Deploy #N instead" (the followed pull request is merged or closed) | Preview pull request (local), then the preview phase | The old pull request's status is forgotten, the new one read once, the command posted and polled every 30 s as above. The proposed pull request comes from the Delivery plan already loaded: no request to find it | Keep |
 | Open the Slack room, read | Read cursor | Cursor moved after 3 s, Overview follows | Keep; move into `SlackStore` |
 | Reply in a thread | Thread, parent's reply count | Whole channel page + cursor + thread refetched | Append the reply locally, refetch the thread only |
 | React | One message's reactions | Local toggle, then whole channel page refetched | Local toggle, reconcile that message |
