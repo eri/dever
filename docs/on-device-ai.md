@@ -77,7 +77,7 @@ Consequences for the design, true whatever the measurements say:
    request Local Intelligence makes, and it carries none of the user's data. Generated text lives in
    memory, with one exception asked for by the user: the summary of a long message is kept in a file
    on this Mac (`SummaryCache`, readable by the user alone) so that it is not written again at every
-   launch; it leaves the file when its message is read, when it is older than the days after which
+   launch or refresh; it leaves the file when it is older than the days after which
    Settings calls a channel quiet (14 unless set), and when "Long messages" is switched off. The
    wording in the app: "Runs on this Mac. Nothing leaves it."
 4. **Silent rather than inventive.** Too little material, a refusal, a guardrail or an error: no generated text at all and no error message; the screen is the one of today.
@@ -298,10 +298,10 @@ instructions, the same shape, the same checks in code. Measured through the app'
 (`RealModelTests.testSummaryOfALongMessage` with `DEVER_LOCAL_MODEL`, release build): 1.2 to 1.9 s a
 summary, names and ticket numbers kept, French written when asked; a long QA report that asks for a
 fix before the release was called an Update rather than a Problem. Summaries
-already kept on disk from Apple's model stay until their message is read.
+already kept on disk from Apple's model stay until they are older than the "Quiet" days.
 
-- **Where:** the Slack rail, in the place of each message it would cut ("Show more", over 240
-  characters). Not in the room, not for short messages.
+- **Where:** the Slack rail, in the place of each message it would cut ("Show more", over 200
+  characters, lowered from 240: the rail cut messages of 200 to 240 characters with no way to read them). Not in the room, not for short messages.
 - **When:** by itself, for the messages the rail shows, the newest first, one at a time. The block is
   in the message's place at once, one line high: "Summarising", in lime with a glint running through
   it (1 s across, every 1.6 s) on the one being written, muted and still on those that wait. When
@@ -312,12 +312,17 @@ already kept on disk from Apple's model stay until their message is read.
   (the rail jumped at every arrival), and a block holding the sentence's height with the start of
   the message in it (still, but the user found the arrival flat): see
   [reviews/message-summaries.md](reviews/message-summaries.md).
-- **Kept between launches:** a summary, or the model's silence, is saved with the version of its
-  input (`SummaryCache`, a file in the app's folder): at the next launch the same message shows its
-  summary at once and the model is not asked. Removed when the message is read (Slack's cursor
-  passes it; what is on screen stays until the app quits), after the days Settings gives a channel
-  before it is "Quiet" (14 unless set) whether read or not, and when the switch is turned off. An
-  edited message is another version and is written again.
+- **Kept between launches:** a summary, or the model's final silence (it answered with nothing
+  worth showing, or the message does not fit), is saved with the version of its input
+  (`SummaryCache`, a file in the app's folder): at the next launch, or after a refresh, the same
+  message shows its summary at once and the model is not asked. Kept whether the message is read
+  or not, since a read message stays in the rail while its thread has new replies and on the
+  Overview; removed after the days Settings gives a channel before it is "Quiet" (14 unless set)
+  and when the switch is turned off. An edited message is another version and is written again.
+- **A failure that may pass is not final:** the model not ready, busy elsewhere or failing shows
+  the message as before, is never saved, and is asked again once 10 minutes have gone by, twice
+  at most for one version. A message that names someone waits for the workspace's names, so the
+  version does not change, and the summary under way is not thrown away, when they arrive.
 - **Given up:** when the model has nothing to show, the block gives the place back to the message,
   cut at four lines as before.
 - **Never over what is being read:** a message opened with "Show more" before its summary was wanted
@@ -353,7 +358,7 @@ already kept on disk from Apple's model stay until their message is read.
   edit is another version), in `IntelligenceStore`, and on disk while the message is unread
   (`SummaryCache`). No network request.
 - **Also in the Overview,** and nowhere else: a "for you" item that comes from a long message (a
-  mention over 240 characters, the same test as the rail's; 120 was tried so that a mention cut on the
+  mention over 200 characters, the same test as the rail's; 120 was tried so that a mention cut on the
   line would be summarised too, and given up: on a message that short the model keeps one of its two
   points, a different one at each run, or mixes them) shows who wrote it, the sparkle, the kind
   and the sentence, on the item's one line, in place of the cut message. No block and no taller row:

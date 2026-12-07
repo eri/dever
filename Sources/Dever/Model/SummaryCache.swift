@@ -2,9 +2,10 @@ import Foundation
 
 // The summaries of long messages, kept between launches so that a message that has not changed
 // is not summarised again (docs/on-device-ai.md, rule 3 and 5.7). The one generated text that
-// reaches the disk, and only for as long as it is of use: a summary goes when its message is
-// read, when it is older than the limit, and when "Long messages" is switched off. The file
-// stays on this Mac, readable by the user alone.
+// reaches the disk, and only for as long as it is of use: a summary goes when it is older than
+// the limit and when "Long messages" is switched off. A read message keeps its summary: it can
+// stay in the rail (a thread with new replies) and on the Overview. The file stays on this Mac,
+// readable by the user alone.
 
 struct SummaryCache {
     struct Record: Codable, Equatable {
@@ -55,16 +56,6 @@ struct SummaryCache {
         write()
     }
 
-    /// The messages of `channel` up to `ts` have been read: their summaries have served.
-    mutating func dropRead(channel: String, upTo ts: String) {
-        let prefix = channel + "/"
-        let before = records.count
-        records = records.filter { id, _ in
-            !(id.hasPrefix(prefix) && SummaryCache.isAtOrBefore(String(id.dropFirst(prefix.count)), ts))
-        }
-        if records.count != before { write() }
-    }
-
     /// Nothing stays longer than `maxAge`, read or not.
     mutating func prune(now: Date = Date(), maxAge: TimeInterval = SummaryCache.maxAge) {
         let before = records.count
@@ -77,8 +68,6 @@ struct SummaryCache {
         records = [:]
         write()
     }
-
-    static func isAtOrBefore(_ a: String, _ b: String) -> Bool { (Double(a) ?? 0) <= (Double(b) ?? 0) }
 
     private func write() {
         guard let url else { return }

@@ -97,6 +97,15 @@ enum IntelligenceError: Error, Equatable {
     case unavailable
     /// The input does not fit the model's context; the caller shows nothing (rule 4).
     case tooLong
+    /// The model answered and had nothing worth showing for this input: asking again with the
+    /// same input gives the same. Unlike `unavailable` or a failure, which may pass.
+    case silent
+
+    /// Whether this answer holds for the input it was given, so that the input is not asked about again.
+    static func isFinal(_ error: Error) -> Bool {
+        guard let error = error as? IntelligenceError else { return false }
+        return error == .silent || error == .tooLong
+    }
 }
 
 /// The system model. Every member checks the OS and the framework itself.

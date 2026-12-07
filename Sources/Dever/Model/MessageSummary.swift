@@ -11,7 +11,7 @@ enum MessageSummary {
     static let log = Logger(subsystem: "io.github.eri.dever", category: "intelligence")
 
     /// Same test as the rail's "Show more": only a message the rail would cut is shown as its summary.
-    static let minimumLength = 240
+    static let minimumLength = 200
     /// Longest summary worth showing, as a share of the original: past it, the original reads as fast.
     static let longestShare = 0.7
     /// And in characters: a summary is two lines of the rail, and most of one line of the
@@ -78,6 +78,9 @@ enum MessageSummary {
     /// The input for a message, or nil when it is not one the rail cuts.
     static func input(_ message: SlackMessage, users: [String: SlackUser], languageCode: (String) -> String) -> Input? {
         guard isLong(message) else { return nil }
+        // Names not known yet: the text would change once they are, and with it the version,
+        // and what the model was writing would be thrown away.
+        if users.isEmpty, (message.text ?? "").contains("<@") { return nil }
         let text = plain(message, users: users)
         guard text.count > minimumLength else { return nil }
         let language = Locale(identifier: "en_US").localizedString(forLanguageCode: languageCode(text)) ?? "English"
@@ -148,7 +151,7 @@ enum MessageSummary {
                 let answer = try await model.summarise(instructions: instructions, prompt: prompt)
                 guard let text = text(from: answer, original: input.text) else {
                     log.notice("message summary: silent, nothing shorter than the \(input.text.count) characters of the message")
-                    throw IntelligenceError.unavailable
+                    throw IntelligenceError.silent
                 }
                 log.notice("message summary: written, \(input.text.count) characters to \(text.sentences.first?.text.count ?? 0)")
                 return text

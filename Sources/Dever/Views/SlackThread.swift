@@ -1498,7 +1498,7 @@ private struct MessageRow: View {
                         }
                             .buttonStyle(TertiaryButton(tint: .muted, lift: Soot.surface, font: .system(size: 12, weight: .semibold)))
                             .padding(.leading, -8)
-                    } else if !wide, (message.text?.count ?? 0) > 240 {
+                    } else if !wide, (message.text?.count ?? 0) > MessageSummary.minimumLength {
                         Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
                             .buttonStyle(TertiaryButton(tint: .muted, lift: Soot.surface, font: .system(size: 12, weight: .semibold)))
                             .padding(.leading, -8)

@@ -181,7 +181,7 @@ final class IntelligenceStoreTests: XCTestCase {
         store.isOn = { _ in true }
         let message = MessageSummary.subject(channel: "C1", ts: "200.000100")
         let issue = IntelligenceStore.Subject(feature: .issueSummary, id: "C1/200.000100")
-        store.want(message, version: "1") { throw IntelligenceError.unavailable }
+        store.want(message, version: "1") { throw IntelligenceError.silent }
         store.want(issue, version: "1") { GeneratedText(sentences: [.init(text: "issue")]) }
         await store.settle()
         let kept = SummaryCache(url: url)
@@ -190,27 +190,81 @@ final class IntelligenceStoreTests: XCTestCase {
         XCTAssertNil(kept.record(message.id, version: "1")?.text, "silence: not asked again at the next launch")
     }
 
-    func testAReadMessagesSummaryLeavesTheDisk() async {
+    func testAReadMessagesSummaryStaysOnDisk() async {
+        // A read message stays in the rail while its thread has new replies: its summary is not
+        // written again at the next launch.
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("dever-summaries-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let store = IntelligenceStore(cache: SummaryCache(url: url))
         store.isOn = { _ in true }
-        let old = MessageSummary.subject(channel: "C1", ts: "100.000000")
-        let new = MessageSummary.subject(channel: "C1", ts: "300.000000")
-        let other = MessageSummary.subject(channel: "C2", ts: "100.000000")
-        for subject in [old, new, other] { store.want(subject, version: "1") { GeneratedText(sentences: [.init(text: "s")]) } }
+        let read = MessageSummary.subject(channel: "C1", ts: "100.000000")
+        store.want(read, version: "1") { GeneratedText(sentences: [.init(text: "s")]) }
         await store.settle()
-        store.read(channel: "C1", upTo: "200.000000")
-        XCTAssertEqual(Set(SummaryCache(url: url).records.keys), [new.id, other.id])
-        XCTAssertNotNil(store.text(old), "what is on screen stays until the app quits")
-        // A summary written for a message already read is not kept at all.
-        let late = MessageSummary.subject(channel: "C1", ts: "150.000000")
-        store.want(late, version: "1") { GeneratedText(sentences: [.init(text: "late")]) }
-        await store.settle()
-        XCTAssertNil(SummaryCache(url: url).records[late.id])
+        store.pruneKept()
+        XCTAssertEqual(SummaryCache(url: url).record(read.id, version: "1")?.sentence, "s")
+        // Older than the limit: it goes.
+        var aged = SummaryCache(url: url)
+        aged.prune(now: Date().addingTimeInterval(SummaryCache.maxAge + 60))
+        XCTAssertTrue(aged.records.isEmpty)
         // The switch turned off: nothing stays.
+        store.want(read, version: "1") { GeneratedText(sentences: [.init(text: "s")]) }
         store.drop(.messageSummary)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testAFailureThatMayPassIsNotKeptAndIsAskedAgainLater() async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("dever-summaries-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = IntelligenceStore(cache: SummaryCache(url: url))
+        store.isOn = { _ in true }
+        var clock = Date()
+        store.now = { clock }
+        let message = MessageSummary.subject(channel: "C1", ts: "200.000100")
+        store.want(message, version: "1") { throw IntelligenceError.unavailable }
+        await store.settle()
+        XCTAssertTrue(store.isSilent(message), "nothing shown meanwhile")
+        XCTAssertNil(SummaryCache(url: url).record(message.id, version: "1"), "a passing failure never reaches the disk")
+
+        // Too soon: not asked again.
+        store.want(message, version: "1") { XCTFail("asked again too soon"); throw IntelligenceError.unavailable }
+        XCTAssertFalse(store.isPending(message))
+
+        // Once the delay is over, asked again, and kept when written.
+        clock = clock.addingTimeInterval(IntelligenceStore.retryDelay + 1)
+        store.want(message, version: "1") { GeneratedText(sentences: [.init(text: "later")], kind: "Update") }
+        XCTAssertTrue(store.isPending(message))
+        await store.settle()
+        XCTAssertEqual(store.text(message)?.sentences.first?.text, "later")
+        XCTAssertEqual(SummaryCache(url: url).record(message.id, version: "1")?.sentence, "later")
+    }
+
+    func testFailuresThatMayPassStopAfterTheLimit() async {
+        let store = IntelligenceStore()
+        store.isOn = { _ in true }
+        var clock = Date()
+        store.now = { clock }
+        let message = MessageSummary.subject(channel: "C1", ts: "200.000100")
+        final class Count: @unchecked Sendable { var value = 0 }
+        let asked = Count()
+        for _ in 0..<5 {
+            store.want(message, version: "1") { asked.value += 1; throw IntelligenceError.unavailable }
+            await store.settle()
+            clock = clock.addingTimeInterval(IntelligenceStore.retryDelay + 1)
+        }
+        XCTAssertEqual(asked.value, IntelligenceStore.maxFailures)
+    }
+
+    func testAMessageTheRailCutsIsSummarised() {
+        // 217 characters: four lines of the rail, cut. Under 200, left as written.
+        let cut = SlackMessage(ts: "1.0", user: "U1", text: String(repeating: "abcdefg ", count: 27))
+        let short = SlackMessage(ts: "2.0", user: "U1", text: String(repeating: "abcdefg ", count: 24))
+        XCTAssertNotNil(MessageSummary.input(cut, users: [:], languageCode: { _ in "en" }))
+        XCTAssertNil(MessageSummary.input(short, users: [:], languageCode: { _ in "en" }))
+    }
+
+    func testMentionsWaitForTheNames() {
+        let message = SlackMessage(ts: "1.0", user: "U1", text: "<@U2> " + String(repeating: "word ", count: 80))
+        XCTAssertNil(MessageSummary.input(message, users: [:], languageCode: { _ in "en" }), "the version would change once names arrive")
     }
 
     func testNothingStaysOnDiskPastTheLimit() {

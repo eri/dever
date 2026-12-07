@@ -369,8 +369,13 @@ final class IntelligenceStore: ObservableObject {
 
     /// Summaries of long messages, kept between launches. In memory only unless given a file.
     private(set) var cache: SummaryCache
-    /// Slack's read cursor by channel, as last told: a summary of a read message is not kept.
-    private var readUpTo: [String: String] = [:]
+    /// The clock; replaced in tests.
+    var now: () -> Date = { Date() }
+
+    /// After a failure that may pass (the model not ready, busy elsewhere, an error), the same
+    /// input is asked again once this long has gone by, and at most `maxFailures` times.
+    static let retryDelay: TimeInterval = 10 * 60
+    static let maxFailures = 2
 
     init(cache: SummaryCache = SummaryCache(url: nil)) { self.cache = cache }
 
@@ -388,8 +393,13 @@ final class IntelligenceStore: ObservableObject {
         var text: GeneratedText?
         var writing = false
         /// The model had nothing to say for this version (refusal, overflow, error, empty).
-        /// Shown as nothing, and not asked again until the input changes.
+        /// Shown as nothing, and not asked again until the input changes, or until `retryAfter`.
         var silent = false
+        /// Set when the silence came from a failure that may pass: when the same version may be
+        /// asked again. Such a silence is not kept on disk.
+        var retryAfter: Date? = nil
+        /// Failures that may pass, for this version.
+        var failures = 0
     }
 
     @Published private(set) var entries: [Subject: Entry] = [:]
@@ -419,7 +429,11 @@ final class IntelligenceStore: ObservableObject {
     func want(_ subject: Subject, version: String,
               write: @escaping @Sendable () async throws -> GeneratedText) {
         guard isOn(subject.feature) else { return drop(subject) }
-        if let entry = entries[subject], entry.version == version { return }
+        if let entry = entries[subject], entry.version == version {
+            // Written, being written, or silent for good: nothing to do. A failure that may
+            // pass is tried again once its delay has gone by.
+            guard let retry = entry.retryAfter, now() >= retry else { return }
+        }
         // Written at an earlier launch from the same input: shown at once, the model is not asked.
         if subject.feature == .messageSummary, let kept = cache.record(subject.id, version: version) {
             tasks.removeValue(forKey: subject)?.cancel()
@@ -427,14 +441,28 @@ final class IntelligenceStore: ObservableObject {
             return
         }
         tasks[subject]?.cancel()
-        entries[subject] = Entry(version: version, text: entries[subject]?.text, writing: true)
+        let failures = entries[subject].flatMap { $0.version == version ? $0.failures : nil } ?? 0
+        entries[subject] = Entry(version: version, text: entries[subject]?.text, writing: true, failures: failures)
         tasks[subject] = Task { [weak self] in
-            let text = try? await write()
+            let outcome: Result<GeneratedText, Error>
+            do { outcome = .success(try await write()) } catch { outcome = .failure(error) }
             guard !Task.isCancelled, let self, self.entries[subject]?.version == version else { return }
-            let written = text.flatMap { $0.isEmpty ? nil : $0 }
-            self.entries[subject] = Entry(version: version, text: written, silent: written == nil)
-            self.keep(subject, version: version, text: written)
             self.tasks[subject] = nil
+            switch outcome {
+            case .success(let text) where !text.isEmpty:
+                self.entries[subject] = Entry(version: version, text: text)
+                self.keep(subject, version: version, text: text)
+            case .success, .failure(IntelligenceError.silent), .failure(IntelligenceError.tooLong):
+                // The model's answer for this input: kept, and not asked again.
+                self.entries[subject] = Entry(version: version, silent: true)
+                self.keep(subject, version: version, text: nil)
+            case .failure:
+                // May pass: shown as nothing for now, asked again later, never kept on disk.
+                let count = failures + 1
+                self.entries[subject] = Entry(version: version, silent: true,
+                                              retryAfter: count < Self.maxFailures ? self.now().addingTimeInterval(Self.retryDelay) : nil,
+                                              failures: count)
+            }
         }
     }
 
@@ -450,21 +478,16 @@ final class IntelligenceStore: ObservableObject {
         if feature == .messageSummary { cache.removeAll() }
     }
 
-    /// A summary (or the model's silence) goes to disk while its message is unread.
+    /// A summary (or the model's final silence) goes to disk, read or not: a read message stays
+    /// in the rail while its thread has new replies, and on the Overview. It goes after the
+    /// "Quiet" days of Settings (`SummaryCache.maxAge`) or with the switch.
     private func keep(_ subject: Subject, version: String, text: GeneratedText?) {
-        guard subject.feature == .messageSummary, let slash = subject.id.lastIndex(of: "/") else { return }
-        let channel = String(subject.id[..<slash]), ts = String(subject.id[subject.id.index(after: slash)...])
-        if let cursor = readUpTo[channel], SummaryCache.isAtOrBefore(ts, cursor) { return }
+        guard subject.feature == .messageSummary else { return }
         cache.save(subject.id, version: version, text: text)
     }
 
-    /// The channel has been read up to `ts`: the summaries kept on disk for those messages have
-    /// served and go, with any that has outlived the limit. What is on screen stays, in memory.
-    func read(channel: String, upTo ts: String) {
-        readUpTo[channel] = ts
-        cache.dropRead(channel: channel, upTo: ts)
-        cache.prune()
-    }
+    /// Drops what has outlived the limit on disk; what is on screen stays, in memory.
+    func pruneKept() { cache.prune() }
 
     /// Waits for whatever is being written; tests only.
     func settle() async {

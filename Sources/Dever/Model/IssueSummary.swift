@@ -122,7 +122,7 @@ enum IssueSummary {
             let answer = try await model.summariseIssue(instructions: instructions, prompt: prompt.text)
             guard let text = text(from: answer, covered: prompt.covered, of: input.comments.count) else {
                 MessageSummary.log.notice("issue summary: silent, the answer was empty or too long")
-                throw IntelligenceError.unavailable
+                throw IntelligenceError.silent
             }
             MessageSummary.log.notice("issue summary: written from \(input.length) characters, \(prompt.covered) of \(input.comments.count) comments")
             return text

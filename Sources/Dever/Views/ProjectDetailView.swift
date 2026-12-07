@@ -1017,8 +1017,7 @@ struct ProjectDetailView: View {
     private func refreshMessageSummaries() {
         // No summary is written for a done project: nothing there waits to be read quickly.
         guard !project.isDone, let channel = project.slack?.id, intelligenceStatus.offers(.messageSummary) else { return }
-        // Summaries kept on disk for messages now read have served.
-        if let lastRead { intelligence.read(channel: channel, upTo: lastRead) }
+        intelligence.pruneKept()
         for message in railPlan.messages {
             guard let input = MessageSummary.input(message, users: users,
                                                    languageCode: { IntelligencePreferences.language(forSummaryOf: $0) }) else { continue }
