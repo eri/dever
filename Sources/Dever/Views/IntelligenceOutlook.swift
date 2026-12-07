@@ -362,7 +362,7 @@ struct ModelMark: View {
     }
 }
 
-/// One model in the menu: its mark, its name, "Recommended" with an ⓘ that says why, its line,
+/// One model in the menu: its mark, its name, "Recommended" on Gemma 4, its line,
 /// and a check on the one in use.
 private struct ModelMenuRow: View {
     let choice: OnboardingIntelligence.Answer
@@ -380,8 +380,6 @@ private struct ModelMenuRow: View {
                         Text(LocalModelOutlook.label(choice)).font(.system(size: 13, weight: .medium)).foregroundStyle(Soot.ink)
                         if recommended {
                             Text(LocalModelOutlook.recommended).font(.system(size: 11, weight: .semibold)).foregroundStyle(Soot.lime)
-                            Image(systemName: Glyph.why.symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(Soot.muted)
-                                .sootTip("Why Gemma 4", detail: LocalModelOutlook.recommendation)
                         }
                     }
                     Text(detail).font(.system(size: 11)).foregroundStyle(Soot.muted)
@@ -399,7 +397,7 @@ private struct ModelMenuRow: View {
         .buttonStyle(RowButton(lift: .surface, radius: Soot.radius))
         .accessibilityLabel(LocalModelOutlook.label(choice) + (recommended ? ", recommended" : ""))
         .accessibilityValue(selected ? "Selected" : "")
-        .accessibilityHint(recommended ? LocalModelOutlook.recommendation : detail)
+        .accessibilityHint(detail)
     }
 }
 

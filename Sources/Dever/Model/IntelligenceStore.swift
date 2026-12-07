@@ -162,8 +162,8 @@ enum LocalModelOutlook {
     /// A model's line, in the menu and under "Model".
     static func choiceDetail(_ choice: OnboardingIntelligence.Answer, localOffered: Bool) -> String {
         switch choice {
-        case .local: "On this Mac, downloaded once. The most accurate."
-        case .apple where localOffered: "Built into macOS. Less accurate, no long issues."
+        case .local: "Locally on this Mac. The most accurate."
+        case .apple where localOffered: "Built into macOS. Less accurate."
         case .apple: "Built into macOS, no download."
         case .none: "Nothing is summed up or explained."
         }
@@ -171,8 +171,6 @@ enum LocalModelOutlook {
 
     /// Gemma 4 is recommended where it is offered beside Apple's model.
     static let recommended = "Recommended"
-    /// Why, from docs/local-model-benchmark.md, section 1, in the user's terms.
-    static let recommendation = "On 31 real cases, Gemma 4 was fully useful in 22 and stated something false in 2; Apple's model in 4 and 9. It also reads long issues, which Apple's model cannot."
 
     /// Why a feature's switch is greyed under the chosen model; nil when that model runs it.
     static func blocked(_ feature: IntelligenceFeature, system: IntelligenceAvailability,
