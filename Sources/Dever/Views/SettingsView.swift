@@ -1471,6 +1471,11 @@ private struct AgentsSection: View {
                 }
             }
         }
+        .buttonStyle(RowButton(lift: .tone, radius: 12))
+        .accessibilityLabel(caption.map { "\(name), \($0)" } ?? name)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     /// The agents whose usage Dever holds no reading of: "Most usage left" cannot weigh them.
     private var unmeasured: [AgentTool] { AgentTool.allCases.filter { usage.entries[$0]?.usage == nil } }
 
@@ -1480,11 +1485,6 @@ private struct AgentsSection: View {
         if unmeasured.isEmpty { return nil }
         if measured.isEmpty { return "No usage known yet" }
         return "Only \(ListFormatter.localizedString(byJoining: measured.map(\.label))) for now"
-    }
-
-        .buttonStyle(RowButton(lift: .tone, radius: 12))
-        .accessibilityLabel(caption.map { "\(name), \($0)" } ?? name)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// What the choice does at a start, in one line; for "Most usage left", who it is right now.
