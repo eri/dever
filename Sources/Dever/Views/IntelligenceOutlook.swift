@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // How Intelligence is presented as a product (docs/on-device-ai.md, section 6): what exists is
@@ -30,7 +31,7 @@ struct StageTag: View {
 /// off: the same answers and keys as onboarding's (`OnboardingIntelligence`).
 struct ModelBlock: View {
     typealias Choice = OnboardingIntelligence.Answer
-    private enum Row: Hashable { case model, download, state, usage, disk, systemSettings }
+    private enum Row: Hashable { case model, download, memory, disk, systemSettings }
 
     @ObservedObject private var store = LocalModelStore.shared
     @ObservedObject private var status = IntelligenceStatus.shared
@@ -43,7 +44,9 @@ struct ModelBlock: View {
     /// A choice away from Gemma 4, waiting on its question.
     @State private var leaving: Choice?
     @State private var confirmingRemoval = false
-    @State private var menuOpen = false
+    /// The in-window menu open now: the model's, or the ⋮ of memory or disk.
+    @State private var openMenu: Row?
+    private var menuOpen: Bool { openMenu != nil }
 
     private var localOffered: Bool { store.state != .notOffered }
     private var on: Bool { messages || issues || failures }
@@ -60,7 +63,7 @@ struct ModelBlock: View {
     private var gemmaHere: Bool { store.state == .installed || store.state.isBusy || store.wanted }
 
     private func choose(_ choice: Choice) {
-        menuOpen = false
+        openMenu = nil
         guard choice != shown else { return }
         if current == .local, choice != .local, gemmaHere { leaving = choice; return }
         settle(choice)
@@ -108,7 +111,7 @@ struct ModelBlock: View {
     private var rows: [Row] {
         switch shown {
         case .local:
-            return [.model] + (store.state == .installed ? [.state, .usage, .disk] : [.download])
+            return [.model] + (store.state == .installed ? [.memory, .disk] : [.download])
         case .apple:
             return [.model] + (status.availability.fixable ? [.systemSettings] : []) + (store.state == .installed ? [.disk] : [])
         case .none:
@@ -142,12 +145,13 @@ struct ModelBlock: View {
                 }
                 .motion(Motion.ui, fade: true, value: rows)
                 // Drawn over the whole card, hung from the trigger: the rows after it stay under.
-                .overlayPreferenceValue(ModelTriggerKey.self) { anchor in
+                .overlayPreferenceValue(MenuTriggerKey.self) { anchors in
                     GeometryReader { geo in
-                        if menuOpen, let anchor {
+                        if let open = openMenu, let anchor = anchors[AnyHashable(open)] {
                             let trigger = geo[anchor]
-                            modelMenu
-                                .offset(x: trigger.maxX - Self.menuWidth, y: trigger.maxY + 6)
+                            let width = open == .model ? Self.menuWidth : Self.moreWidth
+                            menu(open)
+                                .offset(x: trigger.maxX - width, y: trigger.maxY + 6)
                                 .transition(Motion.pop.combined(with: .offset(y: Motion.reduced ? 0 : -4)))
                         }
                     }
@@ -175,8 +179,10 @@ struct ModelBlock: View {
         .padding(.bottom, 24)
         .zIndex(menuOpen ? 1 : 0)
         .onAppear {
-            if ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_MODEL_MENU"] == "1" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { menuOpen = true }
+            // Captures: DEVER_SNAPSHOT_MODEL_MENU=1 (the model), memory or disk opens that menu.
+            let menus: [String: Row] = ["1": .model, "memory": .memory, "disk": .disk]
+            if let row = ProcessInfo.processInfo.environment["DEVER_SNAPSHOT_MODEL_MENU"].flatMap({ menus[$0] }) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { openMenu = row }
             }
         }
         .confirmationDialog(OnboardingIntelligence.downgrade(to: leaving ?? .apple).title,
@@ -199,7 +205,7 @@ struct ModelBlock: View {
     /// "Model", what the chosen one is, and the menu that changes it.
     private var modelRow: some View {
         SettingRow(title: "Model", detail: LocalModelOutlook.choiceDetail(shown, localOffered: localOffered)) {
-            Button { menuOpen.toggle() } label: {
+            Button { openMenu = openMenu == .model ? nil : .model } label: {
                 HStack(spacing: 8) {
                     ModelMark(choice: shown, size: 18)
                     Text(LocalModelOutlook.label(shown)).font(.system(size: 13, weight: .medium)).lineLimit(1)
@@ -209,17 +215,63 @@ struct ModelBlock: View {
                 .padding(.horizontal, 10)
                 .frame(width: 220, height: 32)
             }
-            .buttonStyle(MenuTriggerButton(open: menuOpen, fill: Soot.ground))
+            .buttonStyle(MenuTriggerButton(open: openMenu == .model, fill: Soot.ground))
             .disabled(choices.count < 2)
             .accessibilityLabel("Model, \(LocalModelOutlook.label(shown))")
             .accessibilityHint("Shows the models")
             .keepsMenuOpen()
-            .anchorPreference(key: ModelTriggerKey.self, value: .bounds) { $0 }
-            .closesOnOutsideClick(menuOpen) { menuOpen = false }
+            .anchorPreference(key: MenuTriggerKey.self, value: .bounds) { [AnyHashable(Row.model): $0] }
+            .closesOnOutsideClick(openMenu == .model) { openMenu = nil }
         }
     }
 
     static let menuWidth: CGFloat = 340
+    static let moreWidth: CGFloat = 260
+
+    @ViewBuilder
+    private func menu(_ row: Row) -> some View {
+        switch row {
+        case .memory:
+            MenuPanel(width: Self.moreWidth, label: "Memory") {
+                MenuPanelRow(symbol: "memorychip", title: "Release memory",
+                             detail: activity.phase == .asleep ? "Nothing is loaded now" : "It loads again when needed") {
+                    openMenu = nil
+                    Task { await Intelligence.shared.unloadLocal() }
+                }
+                .disabled(activity.phase == .asleep)
+            }
+        case .disk:
+            MenuPanel(width: Self.moreWidth, label: "Disk") {
+                MenuPanelRow(symbol: "folder", title: "Show in Finder") {
+                    openMenu = nil
+                    NSWorkspace.shared.activateFileViewerSelecting([LocalModel.root])
+                }
+                MenuPanelDivider()
+                MenuPanelRow(symbol: Glyph.remove.symbol, title: "Remove \(LocalModel.name)…",
+                             detail: "Frees \(LocalModelOutlook.size(LocalModel.size))", destructive: true) {
+                    openMenu = nil
+                    confirmingRemoval = true
+                }
+            }
+        default:
+            modelMenu
+        }
+    }
+
+    /// The ⋮ beside memory and disk: what gives the resource back, in a menu.
+    private func moreButton(_ row: Row) -> some View {
+        Button { openMenu = openMenu == row ? nil : row } label: {
+            Image(systemName: Glyph.more.symbol).font(.system(size: 13, weight: .semibold))
+                .rotationEffect(.degrees(90))
+                .frame(width: 28, height: 28)
+        }
+        .buttonStyle(MenuTriggerButton(open: openMenu == row, fill: Soot.ground, edge: false))
+        .accessibilityLabel(row == .memory ? "Memory options" : "Disk options")
+        .sootTip(row == .memory ? "Memory options" : "Disk options")
+        .keepsMenuOpen()
+        .anchorPreference(key: MenuTriggerKey.self, value: .bounds) { [AnyHashable(row): $0] }
+        .closesOnOutsideClick(openMenu == row) { openMenu = nil }
+    }
 
     private var modelMenu: some View {
         MenuPanel(width: Self.menuWidth, label: "Models") {
@@ -244,19 +296,14 @@ struct ModelBlock: View {
                 if divided { Rectangle().fill(Soot.line).frame(height: 1) }
             }
             .motion(Motion.ui, fade: true, value: store.state)
-        case .state:
-            stateRow(now: now, divided: divided)
-        case .usage:
-            SettingRow(title: "Since Dever opened", divided: divided) {
-                Text(LocalModelOutlook.usage(answers: activity.answers, lastUse: activity.lastUse, now: now))
-                    .font(.system(size: 13)).foregroundStyle(Soot.muted).monospacedDigit()
-            }
+        case .memory:
+            let memory = LocalModelOutlook.memory(activity.phase, freesIn: activity.freesAt.map { $0.timeIntervalSince(now) })
+            ResourceRow(title: "Memory", detail: LocalModelOutlook.memoryDetail, value: memory.value, state: memory.state,
+                        divided: divided) { moreButton(.memory) }
+                .motion(Motion.ui, fade: true, value: activity.phase)
         case .disk:
-            SettingRow(title: "On disk",
-                       detail: "\(LocalModel.name), \(LocalModelOutlook.size(LocalModel.size))" + (store.inUse ? "" : ", not in use"),
-                       divided: divided) {
-                Button("Remove…") { confirmingRemoval = true }.buttonStyle(DestructiveButton())
-            }
+            ResourceRow(title: "Disk", detail: LocalModelOutlook.diskDetail, value: LocalModelOutlook.size(LocalModel.size),
+                        state: store.inUse ? nil : "Not in use", divided: divided) { moreButton(.disk) }
         case .systemSettings:
             let words = OnboardingIntelligence.waiting(status.availability)
             SettingRow(title: words.title, detail: words.detail, divided: divided) {
@@ -292,48 +339,62 @@ struct ModelBlock: View {
             Button("Try again") { download() }.buttonStyle(SecondaryButton())
         }
     }
+}
 
-    /// What Gemma 4 does now, as a mark and words, and the memory that costs against the Mac's;
-    /// "Free now" while it only waits.
-    private func stateRow(now: Date, divided: Bool) -> some View {
-        let words = LocalModelOutlook.activity(activity.phase, inUse: true,
-                                               freesIn: activity.freesAt.map { $0.timeIntervalSince(now) })
-        let physical = ProcessInfo.processInfo.physicalMemory
-        let memory = LocalModelOutlook.memory(activity.phase, inUse: true, physical: physical)
-        return VStack(spacing: 0) {
+/// What Gemma 4 takes of one of the Mac's resources: what it is on the left, the figure and
+/// its state on the right, then the ⋮ that holds what gives it back.
+private struct ResourceRow<Action: View>: View {
+    let title: String
+    let detail: String
+    let value: String
+    var state: String?
+    let divided: Bool
+    @ViewBuilder var action: () -> Action
+
+    var body: some View {
+        VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                StatusMark(words.glyph, size: .row, muted: words.muted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(words.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink)
-                    Text(words.detail).font(.system(size: 12)).foregroundStyle(Soot.muted)
+                    Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink)
+                    Text(detail).font(.system(size: 12)).foregroundStyle(Soot.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .accessibilityElement(children: .combine)
                 Spacer(minLength: 16)
-                if activity.phase == .ready {
-                    Button("Free now") { Task { await Intelligence.shared.unloadLocal() } }
-                        .buttonStyle(TertiaryButton(tint: .muted, lift: Soot.ground, font: .system(size: 12, weight: .semibold)))
-                        .accessibilityHint("Lets the model's memory go. It loads again when something needs it.")
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(value).font(.system(size: 14, weight: .medium)).foregroundStyle(Soot.ink).monospacedDigit()
+                    if let state { Text(state).font(.system(size: 12)).foregroundStyle(Soot.muted) }
                 }
-                VStack(alignment: .trailing, spacing: 6) {
-                    MeterBar(fraction: Double(memory.used) / Double(max(1, physical)), tint: Soot.ink.opacity(0.7))
-                        .frame(width: 120)
-                    Text(memory.words).font(.system(size: 12)).foregroundStyle(Soot.muted).monospacedDigit()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Memory")
-                .accessibilityValue(memory.words)
+                action()
             }
-            .frame(minHeight: 64)
-            .motion(Motion.ui, fade: true, value: activity.phase)
+            .frame(minHeight: 60)
+            .accessibilityElement(children: .contain)
             if divided { Rectangle().fill(Soot.line).frame(height: 1) }
         }
     }
 }
 
-private struct ModelTriggerKey: PreferenceKey {
-    static var defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = nextValue() ?? value }
+/// At the foot of Settings › Intelligence: what Gemma 4 has written since Dever opened.
+struct LocalModelUsageNote: View {
+    @ObservedObject private var store = LocalModelStore.shared
+    @ObservedObject private var activity = LocalModelActivity.shared
+
+    var body: some View {
+        if store.state == .installed, store.inUse {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Text(LocalModelOutlook.usage(answers: activity.answers, lastUse: activity.lastUse, now: context.date))
+                    .font(.system(size: 12)).foregroundStyle(Soot.muted)
+                    .padding(.leading, 16)
+            }
+        }
+    }
+}
+
+/// Where each menu's trigger is, so that the open menu is drawn over the whole card.
+private struct MenuTriggerKey: PreferenceKey {
+    static var defaultValue: [AnyHashable: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [AnyHashable: Anchor<CGRect>], nextValue: () -> [AnyHashable: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
 }
 
 /// A model's mark, in a small tile: Gemma 4's four-point star in its blues, the Apple logo in

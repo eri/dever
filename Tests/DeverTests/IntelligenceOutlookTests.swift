@@ -58,27 +58,20 @@ final class IntelligenceOutlookTests: XCTestCase {
         XCTAssertNotNil(LocalModelOutlook.blocked(.explainFailure, system: .off, local: .unsupported))
     }
 
-    func testTheStateIsAMarkAndWordsNeverMotionAlone() {
-        XCTAssertEqual(LocalModelOutlook.activity(.asleep, inUse: true).glyph, .quiet)
-        XCTAssertTrue(LocalModelOutlook.activity(.asleep, inUse: true).muted)
-        XCTAssertEqual(LocalModelOutlook.activity(.writing, inUse: true).title, "Writing")
-        XCTAssertEqual(LocalModelOutlook.activity(.ready, inUse: true, freesIn: 150).detail, "In memory, let go in 3 min without use.")
-        XCTAssertEqual(LocalModelOutlook.activity(.ready, inUse: true, freesIn: 20).detail, "In memory, let go in under a minute without use.")
-        // Set aside, whatever its phase.
-        XCTAssertEqual(LocalModelOutlook.activity(.writing, inUse: false).title, "Not in use")
-    }
-
-    func testMemoryIsHeldOnlyWhileLoaded() {
-        let gb: UInt64 = 1_073_741_824
-        XCTAssertEqual(LocalModelOutlook.memory(.asleep, inUse: true, physical: 32 * gb).words, "None of 32 GB")
-        XCTAssertEqual(LocalModelOutlook.memory(.ready, inUse: true, physical: 32 * gb).words, "4.5 GB of 32 GB")
-        XCTAssertEqual(LocalModelOutlook.memory(.ready, inUse: false, physical: 16 * gb).used, 0)
+    func testMemorySaysWhatItHoldsAndWhy() {
+        XCTAssertEqual(LocalModelOutlook.memory(.asleep).value, "0 GB")
+        XCTAssertEqual(LocalModelOutlook.memory(.asleep).state, "Not loaded")
+        XCTAssertEqual(LocalModelOutlook.memory(.writing).value, "4.5 GB")
+        XCTAssertEqual(LocalModelOutlook.memory(.ready, freesIn: 150).state, "Released in 3 min")
+        XCTAssertEqual(LocalModelOutlook.memory(.ready, freesIn: 20).state, "Released in under a minute")
     }
 
     func testUseSinceLaunch() {
         let now = Date(timeIntervalSince1970: 10_000)
-        XCTAssertEqual(LocalModelOutlook.usage(answers: 0, lastUse: nil, now: now), "Not used since Dever opened")
-        XCTAssertEqual(LocalModelOutlook.usage(answers: 1, lastUse: now.addingTimeInterval(-10), now: now), "1 answer · last just now")
-        XCTAssertEqual(LocalModelOutlook.usage(answers: 12, lastUse: now.addingTimeInterval(-240), now: now), "12 answers · last 4 min ago")
+        XCTAssertEqual(LocalModelOutlook.usage(answers: 0, lastUse: nil, now: now), "Gemma 4 has not written anything since Dever opened.")
+        XCTAssertEqual(LocalModelOutlook.usage(answers: 1, lastUse: now.addingTimeInterval(-10), now: now),
+                       "Gemma 4 has written 1 answer since Dever opened, the last just now.")
+        XCTAssertEqual(LocalModelOutlook.usage(answers: 12, lastUse: now.addingTimeInterval(-240), now: now),
+                       "Gemma 4 has written 12 answers since Dever opened, the last 4 min ago.")
     }
 }

@@ -1318,6 +1318,7 @@ private struct IntelligenceSection: View {
                         .padding(.bottom, 24)
                     }
                 }
+                LocalModelUsageNote()
             }
         }
         .motion(Motion.ui, fade: true, value: off)

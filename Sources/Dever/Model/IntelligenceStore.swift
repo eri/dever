@@ -181,49 +181,34 @@ enum LocalModelOutlook {
 
     // MARK: Installed
 
-    /// The model's state in words, with its mark: what it does now and what that costs.
-    struct Activity: Equatable {
-        var title: String
-        var detail: String
-        var glyph: StatusGlyph
-        /// Drawn grey: nothing under way.
-        var muted: Bool
-    }
-
     static let memoryWhileLoaded: Int64 = 4_500_000_000
 
-    static func activity(_ phase: LocalModelActivity.Phase, inUse: Bool, freesIn: TimeInterval? = nil) -> Activity {
-        guard inUse else {
-            return Activity(title: "Not in use", detail: "Apple's model does the work meanwhile, where it runs.", glyph: .absent, muted: true)
-        }
+    static let memoryDetail = "Memory the model uses while it is loaded"
+    static let diskDetail = "Space the model uses on your Mac's disk"
+
+    /// The memory it holds now, and what that is: "0 GB" not loaded, "4.5 GB" released in 2 min.
+    static func memory(_ phase: LocalModelActivity.Phase, freesIn: TimeInterval? = nil) -> (value: String, state: String) {
         switch phase {
         case .asleep:
-            return Activity(title: "Asleep", detail: "No memory used. It wakes in a few seconds when something needs it.", glyph: .quiet, muted: true)
+            return ("0 GB", "Not loaded")
         case .loading:
-            return Activity(title: "Waking up", detail: "Loading into memory, a few seconds.", glyph: .waiting, muted: false)
+            return (size(memoryWhileLoaded), "Loading")
         case .ready:
             let when = freesIn.map { $0 < 60 ? "in under a minute" : "in \(Int(($0 / 60).rounded(.up))) min" } ?? "soon"
-            return Activity(title: "Ready", detail: "In memory, let go \(when) without use.", glyph: .done, muted: false)
+            return (size(memoryWhileLoaded), "Released \(when)")
         case .writing:
-            return Activity(title: "Writing", detail: "Working on an answer now.", glyph: .working, muted: false)
+            return (size(memoryWhileLoaded), "Writing now")
         }
     }
 
-    /// The memory it holds now, beside the Mac's: "4.5 GB of 32 GB", "None of 32 GB".
-    static func memory(_ phase: LocalModelActivity.Phase, inUse: Bool, physical: UInt64) -> (used: Int64, words: String) {
-        let used: Int64 = inUse && phase != .asleep ? memoryWhileLoaded : 0
-        let total = "\(Int((Double(physical) / 1_073_741_824).rounded())) GB"
-        return (used, used == 0 ? "None of \(total)" : "\(size(used)) of \(total)")
-    }
-
-    /// Use since launch: "12 answers · last 4 min ago", "Not used since Dever opened".
+    /// At the foot of the page: what Gemma 4 has done since launch, in a sentence.
     static func usage(answers: Int, lastUse: Date?, now: Date = .now) -> String {
-        guard answers > 0, let lastUse else { return "Not used since Dever opened" }
+        guard answers > 0, let lastUse else { return "Gemma 4 has not written anything since Dever opened." }
         let seconds = max(0, now.timeIntervalSince(lastUse))
         let ago = seconds < 60 ? "just now"
             : seconds < 3_600 ? "\(Int(seconds / 60)) min ago"
             : "\(Int(seconds / 3_600)) h ago"
-        return "\(answers) \(answers == 1 ? "answer" : "answers") · last \(ago)"
+        return "Gemma 4 has written \(answers) \(answers == 1 ? "answer" : "answers") since Dever opened, the last \(ago)."
     }
 
     static let removal = (title: "Remove \(LocalModel.name) from this Mac?",
